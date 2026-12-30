@@ -1,0 +1,660 @@
+#!/usr/bin/env python3
+"""Spend Map: local-only server.
+
+Binds to 127.0.0.1 only. Data lives in ./data/state.json (never leaves this Mac).
+Live feeds:
+  1. Inbox file (written by an iPhone Shortcut into iCloud Drive) - no special permission.
+  2. Optional Messages database watcher (needs Full Disk Access, off by default).
+  3. Paste box / API for backfill.
+"""
+import argparse
+import csv
+import io
+import json
+import mimetypes
+import os
+import re
+import shutil
+import sqlite3
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+import sms_parser
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(HERE, "static")
+DATA_DIR = os.environ.get("SPENDMAP_DATA", os.path.join(HERE, "data"))
+STATE_PATH = os.path.join(DATA_DIR, "state.json")
+BACKUP_DIR = os.path.join(DATA_DIR, "backups")
+ICLOUD_INBOX = os.path.expanduser(
+    "~/Library/Mobile Documents/com~apple~CloudDocs/SpendMap/bank-sms.txt")
+MESSAGES_DB = os.path.expanduser("~/Library/Messages/chat.db")
+
+LOCK = threading.RLock()
+
+DEFAULT_CATEGORIES = [
+    # name, kind, color
+    ("Food & Dining", "spend", "#e08a3c"),
+    ("Groceries & Quick Commerce", "spend", "#5a9e6f"),
+    ("Transport & Fuel", "spend", "#4f8fc0"),
+    ("Shopping", "spend", "#9b6bc7"),
+    ("Subscriptions & AI", "spend", "#3fb3b3"),
+    ("Bills & Utilities", "spend", "#7a8aa0"),
+    ("Insurance", "spend", "#b58f4a"),
+    ("Health", "spend", "#d76b8e"),
+    ("Travel & Trips", "spend", "#d4a72c"),
+    ("Entertainment", "spend", "#8e7bd1"),
+    ("Rent & Housing", "spend", "#a37b5c"),
+    ("Parents & Family", "spend", "#c9788a"),
+    ("Card Bill", "spend", "#6d7f99"),
+    ("EMI & Loans", "spend", "#8a6f6f"),
+    ("Cash", "spend", "#98a05a"),
+    ("Fees & Charges", "spend", "#999999"),
+    ("Uncategorised", "spend", "#b0b0b0"),
+    ("Investments", "invest", "#2f7d5b"),
+    ("Salary", "income", "#2e8b57"),
+    ("Interest", "income", "#4ba37a"),
+    ("Refunds", "income", "#6bb592"),
+    ("Other Income", "income", "#82c0a0"),
+    ("Self Transfer", "transfer", "#c7c7c7"),
+]
+
+# Order matters: first match wins. Patterns are case-insensitive, '|' separates alternatives.
+DEFAULT_RULES = [
+    ("groww|zerodha|kuvera|mutual fund|bse star|iccl|indian clearing|nach.*mf|sip|coin by|nifty|index fund", "Investments"),
+    ("lic of india|lic premium|insurance|policybazaar|hdfc life|star health|acko|digit insur", "Insurance"),
+    ("blinkit|zepto|bigbasket|instamart|dmart|jiomart|grofers|swiggy instamart|milkbasket|country delight", "Groceries & Quick Commerce"),
+    ("swiggy|zomato|restaurant|cafe|dominos|mcdonald|kfc|starbucks|pizza|biryani|barbeque|eatfit|burger|bakery|dining|dunzo", "Food & Dining"),
+    ("uber|ola cabs|olacabs|rapido|irctc|redbus|metro|petrol|fuel|hpcl|iocl|bpcl|indian oil|shell|fastag|nammayatri|namma yatri|parking", "Transport & Fuel"),
+    ("amazon|flipkart|myntra|ajio|nykaa|meesho|decathlon|croma|reliance retail|tatacliq", "Shopping"),
+    ("anthropic|claude|openai|chatgpt|netflix|spotify|youtube|google play|google one|apple.com|icloud|hotstar|prime video|notion|canva|adobe|github|linkedin", "Subscriptions & AI"),
+    ("electricity|bescom|tata power|broadband|airtel|jio|vodafone|vi prepaid|recharge|piped gas|water bill|act fibernet|bsnl|bill ?desk|bbps", "Bills & Utilities"),
+    ("pharmacy|apollo|1mg|pharmeasy|hospital|clinic|medplus|practo|diagnostic|lab", "Health"),
+    ("makemytrip|goibibo|ixigo|hotel|oyo|airbnb|cleartrip|indigo|air india|vistara|akasa|bike rental|zoomcar|resort|trek", "Travel & Trips"),
+    ("bookmyshow|pvr|inox|steam|playstation|district", "Entertainment"),
+    ("credit card|icicicard|card bill|card payment|cred club|cred\\.club|cc payment|icici card|ccbp", "Card Bill"),
+    ("atm|cash wdl|cash withdrawal|nfs", "Cash"),
+    ("emi|loan|bajaj fin|home credit", "EMI & Loans"),
+    ("rent|housing|nobroker|nestaway|society maintenance", "Rent & Housing"),
+    ("salary|payroll|sal cr", "Salary"),
+    ("interest|int\\.pd|int pd|int credit|int\\.credit", "Interest"),
+    ("refund|reversal|reversed", "Refunds"),
+    ("charges|penalty|sms chg|amc|annual fee|processing fee|gst on|service fee", "Fees & Charges"),
+]
+
+
+def now_iso():
+    return time.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def fresh_state():
+    return {
+        "version": 1,
+        "transactions": {},
+        "review": {},
+        "settings": {
+            "categories": [{"name": n, "kind": k, "color": c} for n, k, c in DEFAULT_CATEGORIES],
+            "rules": [{"pattern": p, "category": c, "builtin": True} for p, c in DEFAULT_RULES],
+            "inbox_path": ICLOUD_INBOX,
+            "messages_enabled": False,
+            "account_labels": {},
+        },
+        "meta": {"inbox_mtime": 0, "inbox_size": 0, "messages_rowid": 0},
+    }
+
+
+STATE = fresh_state()
+WATCH_STATUS = {"inbox": "not checked", "messages": "off", "last_ingest": None}
+
+
+# ---------------------------------------------------------------- storage
+def load_state():
+    global STATE
+    os.makedirs(DATA_DIR, exist_ok=True)
+    if os.path.exists(STATE_PATH):
+        with open(STATE_PATH, "r", encoding="utf-8") as f:
+            loaded = json.load(f)
+        base = fresh_state()
+        for k in base:
+            loaded.setdefault(k, base[k])
+        for k, v in base["settings"].items():
+            loaded["settings"].setdefault(k, v)
+        # built-in rules always come from the code (so improvements reach saved data); user rules are kept
+        mine = [r for r in loaded["settings"]["rules"] if not r.get("builtin")]
+        loaded["settings"]["rules"] = mine + base["settings"]["rules"]
+        have = {c["name"] for c in loaded["settings"]["categories"]}
+        loaded["settings"]["categories"] += [c for c in base["settings"]["categories"] if c["name"] not in have]
+        STATE = loaded
+
+
+def save_state():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    tmp = STATE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(STATE, f, ensure_ascii=False)
+    if os.path.exists(STATE_PATH):
+        stamp = time.strftime("%Y%m%d")
+        bk = os.path.join(BACKUP_DIR, f"state-{stamp}.json")
+        if not os.path.exists(bk):
+            shutil.copy2(STATE_PATH, bk)
+            files = sorted(f for f in os.listdir(BACKUP_DIR) if f.startswith("state-") and f.endswith(".json"))
+            for old in files[:-14]:
+                os.remove(os.path.join(BACKUP_DIR, old))
+        # one snapshot per month, kept forever
+        mdir = os.path.join(BACKUP_DIR, "monthly")
+        os.makedirs(mdir, exist_ok=True)
+        mk = os.path.join(mdir, f"state-{time.strftime('%Y%m')}.json")
+        if not os.path.exists(mk):
+            shutil.copy2(STATE_PATH, mk)
+        # optional second copy somewhere else (e.g. an external drive): SPENDMAP_EXTRA_BACKUP=/path
+        extra = os.environ.get("SPENDMAP_EXTRA_BACKUP")
+        if extra and os.path.isdir(extra):
+            shutil.copy2(STATE_PATH, os.path.join(extra, f"spendmap-state-{time.strftime('%Y%m%d')}.json"))
+    os.replace(tmp, STATE_PATH)
+
+
+def bump():
+    STATE["version"] += 1
+    save_state()
+
+
+# ------------------------------------------------------------ categorising
+def category_kinds():
+    return {c["name"]: c["kind"] for c in STATE["settings"]["categories"]}
+
+
+_RX_CACHE = {}
+
+
+def _compile(pattern):
+    """Leading word boundary on every alternative; trailing too for short plain words
+    (so 'lab' never matches inside 'available')."""
+    rx = _RX_CACHE.get(pattern)
+    if rx is None:
+        alts = []
+        for a in re.split(r"(?<!\\)\|", pattern):
+            a = a.strip()
+            if not a:
+                continue
+            alts.append((r"\b" + a + r"\b") if (len(a) <= 4 and a.isalpha()) else (r"\b" + a))
+        try:
+            rx = re.compile("|".join(alts)) if alts else None
+        except re.error:
+            rx = re.compile(re.escape(pattern))
+        _RX_CACHE[pattern] = rx
+    return rx
+
+
+def match_rule(merchant, raw):
+    low = f"{merchant} {sms_parser.narration(raw)}".lower()
+    for r in STATE["settings"]["rules"]:
+        rx = _compile(r["pattern"])
+        if rx and rx.search(low):
+            return r["category"]
+    return None
+
+
+def user_rule_pattern(merchant):
+    return re.escape(merchant.lower())
+
+
+def computed_transactions():
+    """Return list of tx dicts with category/kind resolved, self-transfers paired."""
+    kinds = category_kinds()
+    txs = []
+    for t in STATE["transactions"].values():
+        x = dict(t)
+        cat = t.get("cat")
+        if not cat:
+            cat = match_rule(t.get("merchant", ""), t.get("raw", ""))
+        if not cat:
+            cat = "Other Income" if t["direction"] == "credit" else "Uncategorised"
+        x["category"] = cat
+        x["kind"] = kinds.get(cat, "spend")
+        txs.append(x)
+    # pair self transfers: same amount, opposite direction, different bank, within 1 day
+    debits = [x for x in txs if x["direction"] == "debit" and not STATE["transactions"][x["id"]].get("cat")]
+    credits = [x for x in txs if x["direction"] == "credit" and not STATE["transactions"][x["id"]].get("cat")]
+    used = set()
+    for d in debits:
+        for c in credits:
+            if c["id"] in used or c["bank"] == d["bank"] or abs(c["amount"] - d["amount"]) > 0.005:
+                continue
+            if abs(_days(c["date"]) - _days(d["date"])) <= 1:
+                for z in (c, d):
+                    z["category"], z["kind"] = "Self Transfer", "transfer"
+                used.add(c["id"])
+                break
+    txs.sort(key=lambda x: (x["date"], x.get("received") or "", x["id"]), reverse=True)
+    return txs
+
+
+def _days(iso):
+    y, m, d = (int(p) for p in iso.split("-"))
+    import datetime as dt
+    return dt.date(y, m, d).toordinal()
+
+
+# ---------------------------------------------------------------- ingest
+def ingest_blob(blob, source):
+    txs, reviews, skipped = sms_parser.parse_blob(blob)
+    added = dup = 0
+    with LOCK:
+        for t in txs:
+            if t["id"] in STATE["transactions"]:
+                dup += 1
+                continue
+            t["source"] = source
+            t["ingested"] = now_iso()
+            STATE["transactions"][t["id"]] = t
+            added += 1
+        new_review = 0
+        for r in reviews:
+            if r["id"] not in STATE["review"] and r["id"] not in STATE["transactions"]:
+                r["ingested"] = now_iso()
+                STATE["review"][r["id"]] = r
+                new_review += 1
+        if added or new_review:
+            WATCH_STATUS["last_ingest"] = now_iso()
+            bump()
+    return {"added": added, "duplicates": dup, "review": new_review, "skipped": skipped}
+
+
+def ensure_inbox():
+    """Create the iCloud folder and an empty inbox file so the Shortcut can append to it."""
+    try:
+        path = STATE["settings"].get("inbox_path") or ICLOUD_INBOX
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if not os.path.exists(path):
+            open(path, "a").close()
+    except Exception:
+        pass
+
+
+def watch_inbox():
+    ensure_inbox()
+    while True:
+        try:
+            with LOCK:
+                path = STATE["settings"].get("inbox_path") or ICLOUD_INBOX
+                meta = STATE["meta"]
+            if os.path.exists(path):
+                st = os.stat(path)
+                if st.st_mtime != meta.get("inbox_mtime") or st.st_size != meta.get("inbox_size"):
+                    if st.st_size <= 8 * 1024 * 1024:
+                        with open(path, "r", encoding="utf-8", errors="replace") as f:
+                            blob = f.read()
+                        ingest_blob(blob, "inbox")
+                    with LOCK:
+                        STATE["meta"]["inbox_mtime"] = st.st_mtime
+                        STATE["meta"]["inbox_size"] = st.st_size
+                        save_state()
+                WATCH_STATUS["inbox"] = f"watching ({os.path.basename(os.path.dirname(path))}/{os.path.basename(path)})"
+            else:
+                WATCH_STATUS["inbox"] = "waiting: file not created yet (Shortcut has not run)"
+        except PermissionError:
+            WATCH_STATUS["inbox"] = "no permission to read the inbox folder (allow it in System Settings > Privacy)"
+        except Exception as e:  # keep the watcher alive
+            WATCH_STATUS["inbox"] = f"error: {e}"
+        time.sleep(3)
+
+
+def _decode_attr(blob):
+    """Extract text from a Messages attributedBody blob (best effort)."""
+    if not blob:
+        return None
+    try:
+        part = blob.split(b"NSString")[1][5:]
+        if part[0] == 0x81:
+            ln = int.from_bytes(part[1:3], "little")
+            part = part[3:3 + ln]
+        else:
+            ln = part[0]
+            part = part[1:1 + ln]
+        return part.decode("utf-8", "ignore")
+    except Exception:
+        return None
+
+
+def watch_messages():
+    """Optional: read ONLY messages from bank sender IDs. Needs Full Disk Access."""
+    like = " or ".join(["upper(h.id) like ?"] * 3)
+    args = ["%PNB%", "%DBS%", "%PUNJAB%"]
+    while True:
+        try:
+            with LOCK:
+                enabled = STATE["settings"].get("messages_enabled")
+                last = STATE["meta"].get("messages_rowid", 0)
+            if not enabled:
+                WATCH_STATUS["messages"] = "off"
+                time.sleep(5)
+                continue
+            con = sqlite3.connect(f"file:{MESSAGES_DB}?mode=ro", uri=True, timeout=3)
+            rows = con.execute(
+                f"select m.ROWID, m.text, m.attributedBody, h.id, "
+                f"datetime(m.date/1000000000 + 978307200, 'unixepoch', 'localtime') "
+                f"from message m join handle h on m.handle_id = h.ROWID "
+                f"where m.ROWID > ? and m.is_from_me = 0 and ({like}) order by m.ROWID",
+                [last] + args,
+            ).fetchall()
+            con.close()
+            maxrow = last
+            for rowid, text, attr, sender, when in rows:
+                body = text or _decode_attr(attr)
+                maxrow = max(maxrow, rowid)
+                if body:
+                    ingest_blob(f"#SMS#\nSender: {sender}\nDate: {when.replace(' ', 'T')}\n{body}", "messages")
+            with LOCK:
+                STATE["meta"]["messages_rowid"] = maxrow
+                save_state()
+            WATCH_STATUS["messages"] = "watching"
+        except sqlite3.OperationalError as e:
+            WATCH_STATUS["messages"] = f"no access ({e}). Grant Full Disk Access or use the Shortcut feed."
+        except Exception as e:
+            WATCH_STATUS["messages"] = f"error: {e}"
+        time.sleep(4)
+
+
+# ------------------------------------------------------------------ HTTP
+ALLOWED_HOSTS = set()
+AUTH_OK = set()   # Authorization headers already verified (avoids re-hashing on every poll)
+
+
+def auth_path():
+    return os.path.join(DATA_DIR, "auth.json")
+
+
+def auth_enabled():
+    return os.path.exists(auth_path())
+
+
+def set_password(pw):
+    import hashlib, secrets
+    salt = secrets.token_bytes(16)
+    h = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 300_000)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(auth_path(), "w") as f:
+        json.dump({"user": "spendmap", "salt": salt.hex(), "hash": h.hex()}, f)
+    os.chmod(auth_path(), 0o600)
+
+
+def check_auth(header):
+    import base64, hashlib, hmac
+    if header in AUTH_OK:
+        return True
+    try:
+        scheme, b64 = (header or "").split(" ", 1)
+        user, _, pw = base64.b64decode(b64).decode().partition(":")
+        a = json.load(open(auth_path()))
+        h = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(a["salt"]), 300_000)
+        ok = scheme.lower() == "basic" and user == a["user"] and hmac.compare_digest(h.hex(), a["hash"])
+    except Exception:
+        ok = False
+    if ok:
+        AUTH_OK.add(header)
+    return ok
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "SpendMap/1.0"
+
+    def log_message(self, *a):
+        pass
+
+    def _host_ok(self):
+        return (self.headers.get("Host") or "") in ALLOWED_HOSTS
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 10 * 1024 * 1024:
+            raise ValueError("too large")
+        return self.rfile.read(n).decode("utf-8", "replace") if n else ""
+
+    def _need_login(self):
+        if auth_enabled() and not check_auth(self.headers.get("Authorization")):
+            body = b"Login required"
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Spend Map", charset="UTF-8"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+        return False
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._json({"error": "bad host"}, 403)
+        if self._need_login():
+            return
+        path = urlparse(self.path).path
+        if path == "/api/version":
+            return self._json({"version": STATE["version"]})
+        if path == "/api/state":
+            with LOCK:
+                return self._json({
+                    "version": STATE["version"],
+                    "transactions": computed_transactions(),
+                    "review": list(STATE["review"].values()),
+                    "settings": STATE["settings"],
+                    "status": dict(WATCH_STATUS),
+                    "inbox_path": STATE["settings"].get("inbox_path"),
+                })
+        if path == "/api/export.json":
+            with LOCK:
+                data = json.dumps(STATE, ensure_ascii=False).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Disposition", "attachment; filename=spendmap-backup.json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path == "/api/export.csv":
+            with LOCK:
+                txs = computed_transactions()
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(["date", "bank", "account", "direction", "amount", "merchant", "category", "kind", "balance"])
+            for t in txs:
+                w.writerow([t["date"], t["bank"], t.get("account") or "", t["direction"], t["amount"],
+                            t["merchant"], t["category"], t["kind"], t.get("balance") or ""])
+            data = buf.getvalue().encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv")
+            self.send_header("Content-Disposition", "attachment; filename=spendmap.csv")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        # static
+        rel = "index.html" if path in ("/", "") else path.lstrip("/")
+        full = os.path.normpath(os.path.join(STATIC, rel))
+        if not full.startswith(STATIC) or not os.path.isfile(full):
+            return self._json({"error": "not found"}, 404)
+        data = open(full, "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Type", mimetypes.guess_type(full)[0] or "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        # CSRF / DNS-rebinding guard: custom header forces a CORS preflight we never grant.
+        if not self._host_ok() or self.headers.get("X-SpendMap") != "1":
+            return self._json({"error": "forbidden"}, 403)
+        if self._need_login():
+            return
+        path = urlparse(self.path).path
+        try:
+            payload = json.loads(self._body() or "{}")
+        except Exception:
+            return self._json({"error": "bad json"}, 400)
+
+        with LOCK:
+            if path == "/api/ingest":
+                return self._json(ingest_blob(payload.get("text", ""), payload.get("source", "paste")))
+
+            if path == "/api/reparse":
+                # re-read every stored message with the current parser (keeps manual categories)
+                changed = 0
+                for t in STATE["transactions"].values():
+                    k, p2 = sms_parser.parse_sms(t.get("raw", ""), None, t.get("received"))
+                    if k != "tx":
+                        continue
+                    for f in ("bank", "account", "merchant", "direction", "amount", "balance"):
+                        if t.get(f) != p2.get(f) and not (f == "bank" and p2.get(f) == "Other" and t.get(f)):
+                            t[f] = p2[f]; changed += 1
+                if changed:
+                    bump()
+                return self._json({"changed": changed})
+
+            if path == "/api/tx/category":
+                t = STATE["transactions"].get(payload.get("id"))
+                if not t:
+                    return self._json({"error": "unknown tx"}, 404)
+                cat = payload.get("category")
+                if cat not in category_kinds():
+                    return self._json({"error": "unknown category"}, 400)
+                t["cat"] = cat
+                if payload.get("remember") and t.get("merchant") and t["merchant"] != "Unknown":
+                    STATE["settings"]["rules"].insert(
+                        0, {"pattern": user_rule_pattern(t["merchant"]), "category": cat, "builtin": False})
+                    # a rule supersedes older manual picks for the same merchant
+                    for o in STATE["transactions"].values():
+                        if o.get("merchant") == t["merchant"] and o["id"] != t["id"]:
+                            o.pop("cat", None)
+                bump()
+                return self._json({"ok": True})
+
+            if path == "/api/tx/clear":
+                t = STATE["transactions"].get(payload.get("id"))
+                if t:
+                    t.pop("cat", None)
+                    bump()
+                return self._json({"ok": True})
+
+            if path == "/api/tx/delete":
+                if STATE["transactions"].pop(payload.get("id"), None):
+                    bump()
+                return self._json({"ok": True})
+
+            if path == "/api/tx/add":
+                try:
+                    amount = float(payload["amount"])
+                    direction = payload["direction"]
+                    date = payload["date"]
+                    bank = payload.get("bank", "DBS")
+                    assert direction in ("debit", "credit") and amount > 0
+                    _days(date)
+                except Exception:
+                    return self._json({"error": "need date, amount, direction"}, 400)
+                import hashlib
+                tid = hashlib.sha1(f"manual|{date}|{amount}|{payload.get('merchant')}|{now_iso()}".encode()).hexdigest()[:16]
+                STATE["transactions"][tid] = {
+                    "id": tid, "bank": bank, "account": payload.get("account"), "date": date,
+                    "direction": direction, "amount": amount, "balance": None,
+                    "merchant": (payload.get("merchant") or "Unknown")[:60], "ref": None,
+                    "raw": payload.get("raw") or "manual entry", "received": None,
+                    "source": "manual", "ingested": now_iso(),
+                }
+                if payload.get("review_id"):
+                    STATE["review"].pop(payload["review_id"], None)
+                bump()
+                return self._json({"ok": True, "id": tid})
+
+            if path == "/api/review/dismiss":
+                STATE["review"].pop(payload.get("id"), None)
+                bump()
+                return self._json({"ok": True})
+
+            if path == "/api/settings":
+                s = STATE["settings"]
+                for k in ("inbox_path", "messages_enabled", "account_labels"):
+                    if k in payload:
+                        s[k] = payload[k]
+                if k := payload.get("add_rule"):
+                    if k.get("pattern") and k.get("category") in category_kinds():
+                        s["rules"].insert(0, {"pattern": k["pattern"].lower(), "category": k["category"], "builtin": False})
+                if (k := payload.get("delete_rule")) is not None:
+                    if 0 <= k < len(s["rules"]):
+                        s["rules"].pop(k)
+                if payload.get("add_category"):
+                    c = payload["add_category"]
+                    if c.get("name") and c.get("kind") in ("spend", "income", "invest", "transfer") \
+                            and c["name"] not in category_kinds():
+                        s["categories"].append({"name": c["name"][:40], "kind": c["kind"], "color": c.get("color", "#888888")})
+                if "inbox_path" in payload:
+                    STATE["meta"]["inbox_mtime"] = 0
+                bump()
+                return self._json({"ok": True})
+        return self._json({"error": "not found"}, 404)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--data", help="data folder (default ./data)")
+    ap.add_argument("--set-password", action="store_true", help="turn on the dashboard login (asks for a password)")
+    ap.add_argument("--remove-password", action="store_true", help="turn the dashboard login off")
+    ap.add_argument("--restore", help="restore transactions from a backup .json file, then exit")
+    ap.add_argument("--no-watch", action="store_true", help="do not start feed watchers (tests)")
+    args = ap.parse_args()
+    global DATA_DIR, STATE_PATH, BACKUP_DIR
+    if args.data:
+        DATA_DIR = os.path.abspath(args.data)
+        STATE_PATH = os.path.join(DATA_DIR, "state.json")
+        BACKUP_DIR = os.path.join(DATA_DIR, "backups")
+    ALLOWED_HOSTS.update({f"127.0.0.1:{args.port}", f"localhost:{args.port}"})
+    if args.set_password:
+        import getpass
+        a, b = getpass.getpass("New password: "), getpass.getpass("Again: ")
+        if not a or a != b:
+            raise SystemExit("Passwords did not match. Nothing changed.")
+        set_password(a)
+        print("Login turned on. Username: spendmap. Restart Spend Map.")
+        return
+    if args.remove_password:
+        if auth_enabled():
+            os.remove(auth_path())
+        print("Login turned off. Restart Spend Map.")
+        return
+    if args.restore:
+        src = json.load(open(args.restore, encoding="utf-8"))
+        load_state()
+        added = 0
+        for k, v in src.get("transactions", {}).items():
+            if k not in STATE["transactions"]:
+                STATE["transactions"][k] = v; added += 1
+        for r in src.get("settings", {}).get("rules", []):
+            if not r.get("builtin") and r not in STATE["settings"]["rules"]:
+                STATE["settings"]["rules"].append(r)
+        bump()
+        print(f"Restored {added} transactions from {args.restore}.")
+        return
+    load_state()
+    if not args.no_watch:
+        threading.Thread(target=watch_inbox, daemon=True).start()
+        threading.Thread(target=watch_messages, daemon=True).start()
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    print(f"Spend Map running at http://127.0.0.1:{args.port}  (data: {DATA_DIR})", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

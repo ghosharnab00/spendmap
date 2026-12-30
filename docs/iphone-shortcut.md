@@ -1,0 +1,83 @@
+# iPhone Shortcut setup
+
+The Shortcut reads your recent messages, keeps only bank debit and credit alerts, and appends them to a text file in iCloud Drive. Spend Map watches that file.
+
+The Shortcuts app cannot export a shortcut as a file from a script, so this guide describes how to build it by hand. If you export or share your own copy ("Share, Copy iCloud Link"), you can add that link here.
+
+## Before you start
+
+1. Turn on **iCloud Drive** on the iPhone (Settings, your name, iCloud, iCloud Drive) and on the Mac, with the same Apple ID.
+2. Start Spend Map once on the Mac. It creates the folder `iCloud Drive/SpendMap`.
+3. Make sure the folder shows up in the Files app on the iPhone (pull down to refresh).
+
+## Build the shortcut "SpendMap Backfill"
+
+Create a new shortcut and add these actions in this order.
+
+1. **Find Messages**
+   - Filter: **Date, is in the last, 3, months** (change the number later for older history).
+   - Sort by **Date**, order **Latest First**. Leave **Limit** off.
+   - Do not rely on a "Body contains" filter. In testing it did not filter, and it let OTPs and other companies' texts through.
+2. **Repeat with Each** (item: the messages from step 1).
+3. Inside the loop, **Text** with exactly these three lines plus the message, using the variable picker for the parts in brackets:
+   ```
+   #SMS#
+   Date: [Repeat Item, property Date]
+   Sender: [Repeat Item, property Conversation]
+   [Repeat Item, property Body]
+   ```
+   Use the property **Conversation** for the sender. The property called Sender came out empty for bank SMS.
+4. **Match Text**, pattern `debited|credited|transferred`, input the **Text** from step 3.
+5. **If**, input **Matches**, property **Text Match**, condition **has any value**.
+6. Inside the If, **Append to Text File**
+   - text: the **Text** from step 3
+   - destination folder: **iCloud Drive, SpendMap**
+   - file path: `bank-sms.txt`
+   - **Make New Line** on
+7. Make sure **End If** and **End Repeat** close in that order (If inside Repeat).
+
+Tips for building it on the phone: new actions are added at the end, so drag them into place by pressing and holding the action's title. If an action's input shows red text, the variable is out of scope. Tap it, choose Clear Variable, and pick the right variable again.
+
+## First run
+
+1. Run the shortcut with the play button.
+2. iOS asks "Allow ... to append N messages to a text file?" Choose **Always Allow**. Choosing Allow Once means it asks every time.
+3. Wait one to four minutes. iCloud sync is not instant. Then open the dashboard. Transactions appear on their own.
+
+The file is called `bank-sms.txt` in `iCloud Drive/SpendMap`. Do not edit it by hand: iCloud may restore the phone's copy over your edit.
+
+## Getting your history (the backlog)
+
+Run the shortcut with a larger window, one step at a time, and check the dashboard each time:
+
+| Run | Change step 1 to |
+|---|---|
+| 1 | last 3 months |
+| 2 | last 6 months |
+| 3 | last 12 months |
+| 4 | last 2 to 5 years, if your phone keeps messages that long |
+
+Re-running is safe: Spend Map ignores messages it has already stored. If a large run is interrupted ("Shortcuts was interrupted"), use a smaller window.
+
+The phone can only provide messages it still stores. Check Settings, Messages, Keep Messages.
+
+## Live updates (not yet verified by the author)
+
+The idea is an automation so new bank texts are written as they arrive, with nothing to tap:
+
+1. Shortcuts, Automation, **+**, **Message**.
+2. **Message Contains** `debited`, **Run Immediately**. Create a second one for `credited`.
+3. Actions: the same **Text** (with **Shortcut Input** as the message), **Match Text**, **If**, **Append to Text File**.
+
+This part has not been tested end to end. If you try it, please document what works.
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+|---|---|
+| Nothing appears on the dashboard | Wait a few minutes for iCloud. Check Setup tab, "iPhone Shortcut feed" says watching. Check the file exists on the Mac. |
+| The phone asks permission every run | You chose Allow Once. Run again and choose Always Allow. |
+| OTPs or non-bank texts in the file | Step 1 is using a Body filter, or the If in steps 4 to 6 is missing or checks the wrong variable. |
+| A bank's messages are skipped | The wording is new. See "Teaching it a new SMS layout" in the README. |
+| iPhone says the folder is not available | iCloud Drive is off on the iPhone, or the folder has not synced yet. |
+| Merchant shows "Unknown" | The SMS names no merchant. Pick a category once and tick Remember. |

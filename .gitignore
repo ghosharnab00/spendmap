@@ -1,0 +1,9 @@
+# Never commit personal data
+data/
+*.json
+!static/*.json
+auth.json
+*.log
+.DS_Store
+__pycache__/
+*.app/
