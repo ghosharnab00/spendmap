@@ -28,8 +28,8 @@ merchants = [("SWIGGY", 180, 650), ("ZOMATO", 200, 700), ("BLINKIT", 150, 900), 
 for mi, (y, m) in enumerate([(2026, 10), (2026, 11), (2026, 12)]):
     first = dt.date(y, m, 1)
     sms("DBS", first, "credit", 117000.0, "ACME PAYROLL")
-    sms("DBS", first, "debit", 6000.0, "GROWW SIP AXIS")
-    sms("DBS", dt.date(y, m, 5), "debit", 13000.0, "GROWW SIP MUTUAL FUND")
+    sms("DBS", first, "debit", 6000.0, "EXAMPLE FUND SIP A")
+    sms("DBS", dt.date(y, m, 5), "debit", 13000.0, "EXAMPLE FUND SIP B")
     sms("DBS", dt.date(y, m, 3), "debit", 10000.0, "SELF PNB")
     sms("PNB", dt.date(y, m, 3), "credit", 10000.0, "SELF DBS")
     sms("PNB", dt.date(y, m, 4), "debit", 20000.0, "A SHARMA")
