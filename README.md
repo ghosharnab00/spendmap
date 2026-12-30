@@ -13,6 +13,14 @@ iOS does not let apps read your SMS, so most Indian expense trackers either work
 - **Ask your money questions** ("how much did I spend on food in November?"), offline by default.
 - **Yours to keep:** plain files on your Mac, automatic backups, one-command install, MIT licensed.
 
+## How it works in three steps
+
+1. **Your iPhone** copies only your bank debit and credit alerts, as they arrive, into a file in your own iCloud Drive (a short Shortcut you set up once).
+2. **Your Mac** reads that file, understands each message, and keeps everything in plain files you own.
+3. **You** open a local dashboard: balances, income and spending by month, breakdowns, and an Ask box.
+
+If this is useful, a star helps other people find it.
+
 ## What you get
 
 ![Dashboard](docs/images/dashboard.png)
@@ -65,6 +73,8 @@ Try it first without a phone: open the **Setup** tab and paste a few SMS, or run
 - **Claude mode (optional, opt-in).** For open-ended questions, Spend Map can send a *summary* of your data (monthly totals, category totals, balances) and your question to the Anthropic API. You must provide your own key: `export ANTHROPIC_API_KEY=...` in the shell that starts the server. The key is never written to a file. Payee names are sent only if you tick a second box. Turn it on in the Ask tab. It is off until you do.
 
 ## Supported banks and contributing
+
+**Your bank missing or read wrongly?** [Request it](https://github.com/ghosharnab00/spendmap/issues/new?template=bank-request.md). You only need one redacted example message.
 
 See [docs/banks.md](docs/banks.md). Adding a bank takes about ten minutes: one entry in `banks.py`, two made-up sample messages, and the tests do the rest. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
