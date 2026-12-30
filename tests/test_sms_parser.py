@@ -22,7 +22,7 @@ CASES = [
      "Dear Customer, A/c XXXXXX4321 credited with Rs.2,000.00 on 30/12/26 from vpa friend@okaxis UPI Ref 987654321098. Bal Rs.8,000.00 -PNB",
      "PNB", "credit", 2000.0, 8000.0, "friend", "2026-12-30"),
     ("AX-DBSBNK",
-     "Rs.5,000.00 debited from your DBS account XX5678 on 2026-12-28 for SIP via ACH D- GROWW MUTUAL FUND. Avl Bal INR 40,000.00",
+     "Rs.5,000.00 debited from your DBS account XX5678 on 2026-12-28 for SIP via ACH D- EXAMPLE MUTUAL FUND. Avl Bal INR 40,000.00",
      "DBS", "debit", 5000.0, 40000.0, None, "2026-12-28"),
 ]
 
