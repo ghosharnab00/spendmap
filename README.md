@@ -1,8 +1,17 @@
 # Spend Map
 
-A private, local spending dashboard for your bank accounts, built from the bank SMS you already receive. It runs only on your Mac. It never logs in to a bank, uses no bank API, and sends nothing to the internet.
+[![tests](https://github.com/ghosharnab00/spendmap/actions/workflows/tests.yml/badge.svg)](https://github.com/ghosharnab00/spendmap/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/iPhone%20%2B%20Mac-local%20only-blue)
 
-It was built for Indian bank SMS (INR, UPI, NEFT, card bills) and tested with DBS and PNB message layouts. Other banks usually work after a small parser tweak (see "Teaching it a new SMS layout").
+**A private spending dashboard for Indian bank accounts, built from the bank SMS you already get. iPhone and Mac. No bank login, no cloud, no account.**
+
+iOS does not let apps read your SMS, so most Indian expense trackers either work only on Android or ask for your bank credentials. Spend Map takes a different route: a short iPhone Shortcut copies only your bank debit and credit alerts to a file in your own iCloud Drive, and a small app on your Mac turns them into a dashboard. Nothing is uploaded anywhere.
+
+- **32 Indian banks** recognised from the SMS sender or wording ([list](docs/banks.md)), including UPI, NEFT, card and autopay messages. DBS and PNB are verified against real messages, the rest are templates the community can confirm.
+- **Accounts, months, breakdowns:** balance per account, income line and spending bars, category and payee breakdowns, this month vs last month.
+- **Ask your money questions** ("how much did I spend on food in November?"), offline by default.
+- **Yours to keep:** plain files on your Mac, automatic backups, one-command install, MIT licensed.
 
 ## What you get
 
@@ -42,7 +51,7 @@ Useful flags: `--autostart` (keep it running from login), `--no-open` (do not op
 
 The only requirement is the Python 3 that comes with macOS (`/usr/bin/python3`, installed with the Xcode command line tools). There is nothing to `pip install`.
 
-Not on a Mac? Run `python3 server.py` and use the paste box in the Setup tab. The iPhone route needs iCloud Drive, which is Apple only.
+Spend Map is built for iPhone and Mac. (`python3 server.py` also runs elsewhere, and you can paste SMS into the Setup tab, but the automatic feed needs an iPhone with iCloud Drive.)
 
 Then connect your iPhone: [docs/iphone-shortcut.md](docs/iphone-shortcut.md) (about 15 minutes, once).
 
@@ -55,9 +64,13 @@ Try it first without a phone: open the **Setup** tab and paste a few SMS, or run
 - **Offline mode (default).** A built-in engine answers things like "how much did I spend in November", "top 5 merchants in October", "what is my income each month", "what are my balances", "how much did I save in December". Nothing leaves your computer.
 - **Claude mode (optional, opt-in).** For open-ended questions, Spend Map can send a *summary* of your data (monthly totals, category totals, balances) and your question to the Anthropic API. You must provide your own key: `export ANTHROPIC_API_KEY=...` in the shell that starts the server. The key is never written to a file. Payee names are sent only if you tick a second box. Turn it on in the Ask tab. It is off until you do.
 
-## Architecture
+## Supported banks and contributing
 
-See [docs/architecture.md](docs/architecture.md).
+See [docs/banks.md](docs/banks.md). Adding a bank takes about ten minutes: one entry in `banks.py`, two made-up sample messages, and the tests do the rest. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Architecture and roadmap
+
+[docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## Where your data lives, and backups
 

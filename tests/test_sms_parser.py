@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from sms_parser import parse_sms, parse_blob  # noqa: E402
+import banks  # noqa: E402
 
 CASES = [
     # (sender, text, bank, direction, amount, balance, merchant_contains, date)
@@ -43,6 +44,35 @@ Date: 30 December 2026 at 6:16 PM
 Sender: PNBSMS-S
 A/c X2222 debited INR 70.00 Dt 30-12-26 18:16:42 to Test Person thru UPI:111222333444.Bal INR 2000.89 Not u?Fwd this SMS to 9000000000
 """
+
+
+class BankRegistryTests(unittest.TestCase):
+    """Every bank in banks.py carries synthetic samples. They must all parse."""
+
+    def test_every_sample_parses_with_bank_detected_from_wording(self):
+        for b in banks.BANKS:
+            for text, direction, amount in b["samples"]:
+                kind, p = parse_sms(text, None)
+                self.assertEqual(kind, "tx", f'{b["id"]}: {text}')
+                self.assertEqual(p["bank"], b["id"], f'{b["id"]} detected as {p["bank"]}: {text}')
+                self.assertEqual(p["direction"], direction, f'{b["id"]}: {text}')
+                self.assertAlmostEqual(p["amount"], amount, msg=f'{b["id"]}: {text}')
+
+    def test_bank_detected_from_sender_header(self):
+        neutral = "Rs.500.00 debited from A/c XX1234 on 30-12-26 (UPI Ref 123456789012)."
+        for b in banks.BANKS:
+            kind, p = parse_sms(neutral, f'VM-{b["senders"][0]}-S')
+            self.assertEqual((kind, p["bank"]), ("tx", b["id"]), b["id"])
+
+    def test_upcoming_payment_notices_are_not_transactions(self):
+        kind, _ = parse_sms("Payment of INR 99.99 towards Merchant Example to be debited from ICICI Bank Credit Card 1234, as per Standing Instruction ABC, is due by 05/01/2027.", "ICICIT-T")
+        self.assertEqual(kind, "skip")
+
+    def test_registry_is_well_formed(self):
+        ids = [b["id"] for b in banks.BANKS]
+        self.assertEqual(len(ids), len(set(ids)))
+        for b in banks.BANKS:
+            self.assertTrue(b["samples"], b["id"])
 
 
 class ParserTests(unittest.TestCase):

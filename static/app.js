@@ -406,6 +406,7 @@ function vOverview() {
     <span class="mut small"> (from the latest balance in each account's SMS)</span></div>
   <div class="accts">${cards.join("")}</div>
   ${orphan ? `<div class="mut small" style="margin:-4px 0 12px">${orphan} transaction${orphan === 1 ? "" : "s"} could not be tied to one account (shown in "All accounts" only).</div>` : ""}
+  ${headlineRow(list, months)}
   <div class="card" style="margin-bottom:14px"><h2>${esc(scopeName)} · month by month</h2>${monthChart(list, months)}</div>
   <div class="month-bar"><button data-mv="-1">‹</button><div class="m">${mlabel(month)}</div><button data-mv="1">›</button>
     ${month === cur ? '<span class="mut small">this month so far</span>' : ""}</div>
@@ -415,6 +416,7 @@ function vOverview() {
     <div class="card kpi"><h2>Invested</h2><div class="v">${inr(tot.invest)}</div><div class="s">SIPs and funds</div></div>
     <div class="card kpi"><h2>Left over</h2><div class="v">${inr(left)}</div><div class="s">income minus spent and invested</div></div>
   </div>
+  <div class="card" style="margin-bottom:14px"><h2>Pace · ${mlabel(month)} vs the month before</h2>${paceChart(list, month)}</div>
   <div class="grid two even">
     <div class="card"><h2>Expenditure breakdown · ${mlabel(month)}</h2>${bars(spendCats, maxS, tot.spend, null, "spend")}</div>
     <div class="card"><h2>Income breakdown · ${mlabel(month)}</h2>${bars(incCats, maxI, tot.income, "var(--in)", "income")}
@@ -494,4 +496,49 @@ function bindAsk() {
   document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => go(c.textContent)));
   $("#ai-on").onchange = async (e) => { await post("/api/settings", { ai_mode: e.target.checked ? "claude" : "offline" }); load(); };
   $("#ai-tx").onchange = async (e) => { await post("/api/settings", { ai_send_transactions: e.target.checked }); load(); };
+}
+
+
+/* ---- headline numbers (all months in scope) ---- */
+function headlineRow(list, months) {
+  const spend = list.filter((t) => t.kind === "spend" && t.direction === "debit");
+  const inc = list.filter((t) => t.kind === "income").reduce((n, t) => n + signed(t), 0);
+  const sp = list.filter((t) => t.kind === "spend").reduce((n, t) => n + signed(t), 0);
+  const n = Math.max(months.length, 1);
+  const avgPay = spend.length ? spend.reduce((a, t) => a + t.amount, 0) / spend.length : 0;
+  const box = (h, v, sub, cls) => `<div class="card kpi"><h2>${h}</h2><div class="v ${cls || ""}">${v}</div><div class="s">${sub}</div></div>`;
+  return `<div class="grid kpis">${box("Total income", inr(inc), `${months.length} month${months.length === 1 ? "" : "s"} of data`, "in")}
+    ${box("Total spent", inr(sp), `${spend.length} payments`)}
+    ${box("Average per month", inr(sp / n), `income ${inr(inc / n)} per month`)}
+    ${box("Average per payment", inr(avgPay), "across all spending")}</div>`;
+}
+
+/* ---- cumulative spend: this month vs the month before ---- */
+function paceChart(list, m) {
+  const prevM = shiftMonth(m, -1);
+  const daysIn = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate();
+  const series = (ym) => {
+    const per = new Array(32).fill(0);
+    list.filter((t) => t.date.startsWith(ym) && t.kind === "spend").forEach((t) => { per[+t.date.slice(8)] += signed(t); });
+    let c = 0; const out = [];
+    for (let d = 1; d <= daysIn(ym); d++) { c += per[d]; out.push(c); }
+    return out;
+  };
+  const a = series(m), b = series(prevM);
+  const today = new Date().toISOString().slice(0, 7) === m ? new Date().getDate() : a.length;
+  const cut = Math.min(today, a.length);
+  const max = Math.max(1, ...a, ...b);
+  const W = 760, H = 210, pl = 8, pb = 24, pt = 10, days = Math.max(a.length, b.length);
+  const x = (d) => pl + (d / (days - 1)) * (W - pl * 2), y = (v) => H - pb - (v / max) * (H - pb - pt);
+  const path = (arr, upto) => arr.slice(0, upto).map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
+  const diff = a[cut - 1] - (b[Math.min(cut, b.length) - 1] || 0);
+  const msg = b.some((v) => v) ? `By day ${cut} you have spent <b>${inr(a[cut - 1])}</b>, which is <b class="${diff > 0 ? "warn-t" : "in"}">${inr(Math.abs(diff))} ${diff > 0 ? "more" : "less"}</b> than the same point in ${mlabel(prevM)}.`
+    : `By day ${cut} you have spent <b>${inr(a[cut - 1])}</b>. There is no earlier month to compare with yet.`;
+  const ticks = [1, 8, 15, 22, days].map((d) => `<text x="${x(d - 1)}" y="${H - 6}" text-anchor="middle">${d}</text>`).join("");
+  return `<div class="small" style="margin-bottom:6px">${msg}</div>
+  <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cumulative spending, this month against last month">
+    <path d="${path(b, b.length)}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="5 5"/>
+    <path d="${path(a, cut)}" fill="none" stroke="#c58a3d" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="${x(cut - 1)}" cy="${y(a[cut - 1])}" r="4.5" fill="#c58a3d"/>${ticks}</svg>
+  <div class="small mut"><span style="color:#c58a3d">━</span> ${mlabel(m)} &nbsp; <span>┅</span> ${mlabel(prevM)} (dashed)</div>`;
 }

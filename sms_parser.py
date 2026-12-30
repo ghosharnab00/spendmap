@@ -10,16 +10,13 @@ Design rules:
   examples via tests/test_sms_parser.py.
 """
 import hashlib
+import banks
 import re
 import datetime as dt
 
 MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 
-BANKS = {
-    "PNB": ["PNB", "PUNJAB NATIONAL"],
-    "DBS": ["DBS"],
-}
 
 SKIP_RE = re.compile(
     r"\b(otp|one[\s-]?time password|do not share|never share|pre-?approved|"
@@ -28,17 +25,27 @@ SKIP_RE = re.compile(
     r"will be due|reminder|mandate (?:created|registered)|e-?mandate)\b",
     re.I,
 )
+FUTURE_RE = re.compile(r"\b(?:to be debited|will be debited|standing instruction|is due (?:by|on)|due date|autopay (?:is )?(?:scheduled|due))\b", re.I)
+
+
+def is_future_notice(text):
+    """Upcoming-payment reminders are not transactions."""
+    return bool(FUTURE_RE.search(text or ""))
+
+
 DEBIT_RE = re.compile(r"\b(debited|debit|withdrawn|withdrawal|spent|purchase|paid|sent|transferred|dr)\b", re.I)
 CREDIT_RE = re.compile(r"\b(credited|credit|deposited|received|refund(?:ed)?|cr)\b", re.I)
-AMT = r"(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)"
+AMT = r"(?:rs\.?|inr|₹)\s*:?\s*([\d,]+(?:\.\d{1,2})?)"
 AMT_RE = re.compile(AMT, re.I)
+AMT_BARE_RE = re.compile(r"\b(?:debited|credited|debit|credit|dr|cr)\.?\s+(?:by|for|with)\s+([\d,]+(?:\.\d{1,2})?)", re.I)
 BAL_RE = re.compile(
     r"(?:avl\.?|avail\.?|available|clear|ledger|total)?\s*bal(?:ance)?\.?\s*(?:is|:|-|=)?\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)",
     re.I,
 )
 ACCT_RE = re.compile(
     r"\b(?:a/?c|acct|account)\b\.?\s*(?:no\.?|number)?\s*[:\-]?\s*[xX*\.]*(\d{3,})"
-    r"|\bending\s+(?:with\s+)?[xX*\.]*(\d{3,})", re.I)
+    r"|\bending\s+(?:with\s+)?[xX*\.]*(\d{3,})"
+    r"|\bcard\s*(?:no\.?)?\s*[xX*\.]+(\d{4})", re.I)
 REF_RE = re.compile(r"(?:ref(?:erence)?\.?\s*(?:no\.?|number)?|rrn|utr|txn\s*id|upi\s*ref)\s*[:\-]?\s*(\d{6,})", re.I)
 
 NOISE = {
@@ -88,24 +95,19 @@ def parse_date(text, fallback=None):
     return fallback
 
 
-LAYOUT_HINTS = [
-    ("DBS", r"your account no\.? x+\d+ (?:is )?(?:debited|credited)|team dbs|current balance is inr"),
-    ("PNB", r"fwd this sms to \d+ to block upi|-\s*pnb\b|a/c x+\d+ (?:debited|credited) inr"),
-]
-
-
 def detect_bank(sender, text):
-    s = (sender or "").upper()
-    for bank, keys in BANKS.items():
-        if any(k in s for k in keys):
-            return bank
-    u = text.upper()
-    for bank, keys in BANKS.items():
-        if any(re.search(r"\b" + re.escape(k) + r"\b", u) for k in keys):
-            return bank
-    for bank, pat in LAYOUT_HINTS:
-        if re.search(pat, text, re.I):
-            return bank
+    """Bank id from the SMS header, else from its wording. See banks.py to add a bank."""
+    su = (sender or "").upper()
+    if su:
+        for key, bid in banks.SENDER_INDEX.items():
+            if key in su:
+                return bid
+    for b in banks.BANKS:               # explicit bank names / signatures in the text
+        if any(re.search(p, text, re.I) for p in b["names"]):
+            return b["id"]
+    for b in banks.BANKS:               # wording that only this bank uses
+        if any(re.search(p, text, re.I) for p in b["layouts"]):
+            return b["id"]
     return None
 
 
@@ -150,6 +152,7 @@ def extract_merchant(text, direction):
         ]
     if direction == "debit":
         pats.insert(0, r"\bto\s+pay\s+([A-Za-z0-9 &\.\-']{3,30}?)\s+bill\b")
+        pats.insert(0, r";\s*([A-Za-z0-9 &\.\-']{3,40}?)\s+credited\b")
         pats.insert(1, r"\bto\s+([A-Za-z][A-Za-z0-9 &\.\-']{2,40}?)\s+(?:thru|through|via|using|on|ref|upi)\b")
     pats += [
         r"\bach\s*(?:d)?\s*-\s*([A-Za-z0-9 &\.']{3,40})",
@@ -174,6 +177,8 @@ def parse_sms(text, sender=None, received=None):
     body = re.sub(r"\s+", " ", (text or "").strip())
     if not body:
         return "skip", None
+    if is_future_notice(body):
+        return "skip", None
     bank = detect_bank(sender, body)
     if not bank:
         if re.search(r"\b(?:debited|credited)\b", body, re.I) and AMT_RE.search(body) and not SKIP_RE.search(body):
@@ -190,7 +195,7 @@ def parse_sms(text, sender=None, received=None):
         bal = _num(mb[1])
         work = work[: mb.start()] + " " + work[mb.end():]
 
-    amts = AMT_RE.findall(work)
+    amts = AMT_RE.findall(work) or AMT_BARE_RE.findall(work)
     d = DEBIT_RE.search(work)
     c = CREDIT_RE.search(work)
     direction = None
@@ -204,7 +209,7 @@ def parse_sms(text, sender=None, received=None):
     base_date = parse_date(received or "", None) if received else None
     date = parse_date(body, base_date) or dt.date.today().isoformat()
     acct = ACCT_RE.search(body)
-    last4 = ((acct[1] or acct[2])[-4:]) if acct else None
+    last4 = ((acct[1] or acct[2] or acct[3])[-4:]) if acct else None
     ref_m = REF_RE.search(body)
     ref = ref_m[1] if ref_m else None
 

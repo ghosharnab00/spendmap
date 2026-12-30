@@ -149,6 +149,14 @@ def save_state():
             files = sorted(f for f in os.listdir(BACKUP_DIR) if f.startswith("state-") and f.endswith(".json"))
             for old in files[:-14]:
                 os.remove(os.path.join(BACKUP_DIR, old))
+        # hourly snapshots of the last two days, so a mistake can be undone the same day
+        hdir = os.path.join(BACKUP_DIR, "hourly")
+        os.makedirs(hdir, exist_ok=True)
+        hk = os.path.join(hdir, f"state-{time.strftime('%Y%m%d-%H')}.json")
+        if not os.path.exists(hk):
+            shutil.copy2(STATE_PATH, hk)
+            for old in sorted(os.listdir(hdir))[:-48]:
+                os.remove(os.path.join(hdir, old))
         # one snapshot per month, kept forever
         mdir = os.path.join(BACKUP_DIR, "monthly")
         os.makedirs(mdir, exist_ok=True)
@@ -546,6 +554,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/reparse":
                 # re-read every stored message with the current parser (keeps manual categories)
                 changed = 0
+                for tid in [k for k, v in STATE["transactions"].items()
+                            if v.get("source") != "manual" and sms_parser.is_future_notice(v.get("raw", ""))]:
+                    del STATE["transactions"][tid]; changed += 1
                 for t in STATE["transactions"].values():
                     k, p2 = sms_parser.parse_sms(t.get("raw", ""), None, t.get("received"))
                     if k != "tx":
