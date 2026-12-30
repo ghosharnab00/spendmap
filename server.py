@@ -15,6 +15,7 @@ import mimetypes
 import os
 import re
 import shutil
+import subprocess
 import sqlite3
 import threading
 import time
@@ -101,6 +102,8 @@ def fresh_state():
             "inbox_path": ICLOUD_INBOX,
             "messages_enabled": False,
             "monthly_budget": None,
+            "auto_refresh": False,
+            "refresh_shortcut": "SpendMap Backfill",
             "ai_mode": "offline",
             "ai_send_transactions": False,
             "account_labels": {},
@@ -110,6 +113,7 @@ def fresh_state():
 
 
 STATE = fresh_state()
+REFRESH = {"running": False, "last_start": None, "last_end": None, "last_ok": None, "message": ""}
 WATCH_STATUS = {"inbox": "not checked", "messages": "off", "last_ingest": None}
 
 
@@ -264,6 +268,31 @@ def _days(iso):
     y, m, d = (int(p) for p in iso.split("-"))
     import datetime as dt
     return dt.date(y, m, d).toordinal()
+
+
+# ------------------------------------------------- refresh from the Mac's own Messages
+def run_refresh():
+    """Run the iCloud-synced Shortcut on this Mac. Only one run at a time. Safe to call repeatedly."""
+    if REFRESH["running"]:
+        return False
+    REFRESH.update(running=True, last_start=now_iso(), message="Running the Shortcut on this Mac")
+
+    def work():
+        name = STATE["settings"].get("refresh_shortcut") or "SpendMap Backfill"
+        try:
+            r = subprocess.run(["/usr/bin/shortcuts", "run", name], capture_output=True, text=True, timeout=600)
+            ok = r.returncode == 0
+            msg = (r.stderr or r.stdout or "").strip()[:200]
+        except FileNotFoundError:
+            ok, msg = False, "The shortcuts command is not available on this Mac."
+        except subprocess.TimeoutExpired:
+            ok, msg = False, "The Shortcut took more than 10 minutes. Shorten its date window."
+        except Exception as e:
+            ok, msg = False, str(e)
+        REFRESH.update(running=False, last_end=now_iso(), last_ok=ok, message=msg or ("Done" if ok else "Failed"))
+
+    threading.Thread(target=work, daemon=True).start()
+    return True
 
 
 # ---------------------------------------------------------------- ingest
@@ -479,6 +508,7 @@ class Handler(BaseHTTPRequestHandler):
                     "status": dict(WATCH_STATUS),
                     "inbox_path": STATE["settings"].get("inbox_path"),
                     "ai": {"claude_key_found": ask.claude_available(), "model": ask.MODEL},
+                    "refresh": dict(REFRESH),
                 })
         if path == "/api/export.json":
             with LOCK:
@@ -535,6 +565,10 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             if path == "/api/ingest":
                 return self._json(ingest_blob(payload.get("text", ""), payload.get("source", "paste")))
+
+            if path == "/api/refresh":
+                started = run_refresh()
+                return self._json({"started": started, "refresh": dict(REFRESH)})
 
             if path == "/api/ask":
                 q = (payload.get("question") or "").strip()[:500]
@@ -630,7 +664,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/settings":
                 s = STATE["settings"]
-                for k in ("inbox_path", "messages_enabled", "account_labels", "ai_mode", "ai_send_transactions", "monthly_budget"):
+                for k in ("inbox_path", "messages_enabled", "account_labels", "ai_mode", "ai_send_transactions", "monthly_budget", "auto_refresh", "refresh_shortcut"):
                     if k in payload:
                         s[k] = payload[k]
                 if k := payload.get("add_rule"):

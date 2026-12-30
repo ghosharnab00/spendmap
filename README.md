@@ -10,6 +10,8 @@
 
 iOS does not let apps read your SMS, so most Indian expense trackers either work only on Android or ask for your bank credentials. Spend Map takes a different route: a short iPhone Shortcut copies only your bank debit and credit alerts to a file in your own iCloud Drive, and a small app on your Mac turns them into a dashboard. Nothing is uploaded anywhere.
 
+**[Try the live demo](https://ghosharnab00.github.io/spendmap/demo/)** (made-up data, runs in your browser, nothing is sent anywhere)
+
 ![Spend Map demo](docs/images/demo.gif)
 
 - **32 Indian banks** recognised from the SMS sender or wording ([list](docs/banks.md)), including UPI, NEFT, card and autopay messages. DBS and PNB are verified against real messages, the rest are templates the community can confirm.
@@ -51,6 +53,16 @@ iPhone Messages  ->  iPhone Shortcut  ->  a text file in iCloud Drive  ->  Spend
 macOS blocks other apps from reading your Messages database, so the iPhone does the reading and hands the Mac a plain text file through iCloud Drive. The Shortcut only writes messages that contain "debited", "credited" or "transferred". OTPs and promotional texts are never written.
 
 ## Install (macOS, about two minutes)
+
+With Homebrew:
+
+```bash
+brew tap ghosharnab00/spendmap
+brew install spendmap
+spendmap                 # then open http://127.0.0.1:8765
+```
+
+Or from source:
 
 ```bash
 git clone https://github.com/ghosharnab00/spendmap.git

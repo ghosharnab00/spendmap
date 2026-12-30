@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spend Map</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="side">
+  <div class="brand"><span class="logo">◎</span> Spend Map</div>
+  <nav id="tabs">
+    <button data-v="overview" class="on"><span class="ic">🏠</span><span class="lb">Home</span></button>
+    <button data-v="tx"><span class="ic">🧾</span><span class="lb">Transactions</span></button>
+    <button data-v="ask"><span class="ic">✨</span><span class="lb">Ask</span></button>
+    <button data-v="review"><span class="ic">🔎</span><span class="lb">Review <span id="rv-badge" class="badge" hidden></span></span></button>
+    <button data-v="rules"><span class="ic">🏷️</span><span class="lb">Rules</span></button>
+    <button data-v="setup"><span class="ic">⚙️</span><span class="lb">Setup</span></button>
+  </nav>
+  <button class="syncbtn" id="syncbtn" title="Read new bank messages now">⟳ Sync now</button>
+  <div class="live" id="live"><span class="dot"></span><span id="live-text">connecting</span><button class="themebtn" id="theme" title="Light, dark or automatic">🌓</button></div>
+</aside>
+<main id="app"></main>
+<div id="toast" class="toast" hidden></div>
+<script src="shim.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

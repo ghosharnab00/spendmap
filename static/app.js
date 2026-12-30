@@ -52,8 +52,11 @@ function updateLive(ok) {
   el.className = "live " + (ok ? "ok" : "bad");
   let txt = ok ? "Live" : "Server offline";
   if (ok && S) {
-    const li = S.status.last_ingest;
-    txt = li ? `Live. Last update ${ago(li)}` : "Live. Waiting for first SMS";
+    const r = S.refresh || {}, li = S.status.last_ingest;
+    if (r.running) txt = "Syncing your messages…";
+    else if (r.last_end && r.last_ok) txt = `Synced ${ago(r.last_end)}`;
+    else if (r.last_end && !r.last_ok) txt = "Sync failed. Tap Sync";
+    else txt = li ? `Live. Last update ${ago(li)}` : "Live";
   }
   $("#live-text").textContent = txt;
 }
@@ -305,6 +308,11 @@ function vSetup() {
   <div class="card"><h2>Try it now: paste SMS</h2>
     <textarea id="paste" placeholder="Paste one or more bank SMS. Separate messages with a blank line."></textarea>
     <div class="row"><button class="btn primary" id="paste-go">Add to Spend Map</button><span id="paste-res" class="small mut"></span></div></div></div>
+  <div class="card" style="margin-top:14px"><h2>Sync from this Mac</h2>
+    <p class="small">If the <b>${esc(S.settings.refresh_shortcut || "SpendMap Backfill")}</b> shortcut has synced to this Mac through iCloud (open the Shortcuts app to check), Spend Map can run it here to pull in new bank messages, with no phone needed. Your Mac must receive your texts (iPhone: Settings, Messages, Text Message Forwarding).</p>
+    <label class="small"><input type="checkbox" id="auto-sync" ${S.settings.auto_refresh === true ? "checked" : ""}> Sync automatically when I open Spend Map (at most every 30 minutes)</label>
+    <div class="row"><button class="btn" id="sync-setup">Sync now</button><span class="small mut">${(S.refresh && S.refresh.message) ? esc(S.refresh.message) : ""}</span></div>
+    <p class="small mut">Tip: set the shortcut's date window to the last 14 days so a sync takes seconds.</p></div>
   <div class="card" style="margin-top:14px"><h2>Connect your iPhone (real-time, about 10 minutes, once)</h2>
     <p class="small mut">Your iPhone and this Mac must use the same Apple ID so iCloud Drive carries the file. Steps are based on how Shortcuts works in iOS 17 and later. Menu names can differ slightly.</p>
     <ol class="steps">
@@ -325,6 +333,8 @@ Date: [Current Date]
     System Settings, Privacy and Security, Full Disk Access, add the app that runs the server (Terminal, or Python). Then tick the box above. Everything else in Messages stays unread.</p></div>`;
 }
 function bindSetup() {
+  $("#auto-sync").onchange = async (e) => { await post("/api/settings", { auto_refresh: e.target.checked }); load(); };
+  $("#sync-setup").onclick = () => syncNow(true);
   $("#msg-on").onchange = async (e) => { await post("/api/settings", { messages_enabled: e.target.checked }); load(); };
   $("#paste-go").onclick = async () => {
     const r = await post("/api/ingest", { text: $("#paste").value, source: "paste" });
@@ -753,3 +763,19 @@ function vTx() {
   const btn = document.getElementById("theme");
   if (btn) btn.onclick = () => { t = t === "auto" ? "light" : t === "light" ? "dark" : "auto"; localStorage.setItem("sm-theme", t); apply(t); toast("Theme: " + t); };
 })();
+
+
+/* sync with this Mac's Messages: when the page opens (at most every 30 min) and on demand */
+let syncAsked = false;
+async function syncNow(manual) {
+  const r = await post("/api/refresh", {});
+  if (manual) toast(r.started ? "Syncing your messages… new payments appear in a minute." : "A sync is already running.");
+  load();
+}
+function maybeAutoSync() {
+  if (syncAsked || !S) return;
+  syncAsked = true;
+  const r = S.refresh || {}, last = r.last_end ? new Date(r.last_end).getTime() : 0;
+  if (S.settings.auto_refresh === true && !r.running && Date.now() - last > 30 * 60 * 1000) syncNow(false);
+}
+setTimeout(() => { const b = document.getElementById("syncbtn"); if (b) b.onclick = () => syncNow(true); maybeAutoSync(); }, 1500);

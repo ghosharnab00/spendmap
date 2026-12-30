@@ -148,3 +148,7 @@ details.fold > summary::before { content: "▸ "; } details.fold[open] > summary
 
 .themebtn { border: 0; background: transparent; cursor: pointer; font-size: 16px; padding: 4px 8px; border-radius: 9px; margin-left: auto; }
 .themebtn:hover { background: var(--bg); }
+
+.syncbtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 12px; padding: 9px 12px; cursor: pointer; font-weight: 600; margin: 0 0 10px; }
+.syncbtn:hover { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 860px) { .syncbtn { display: none; } }

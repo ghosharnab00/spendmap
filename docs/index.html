@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spend Map: a private spending dashboard for Indian bank accounts</title>
+<meta name="description" content="Built from the bank SMS on your iPhone. No bank login, no cloud, no account. iPhone and Mac. Open source (MIT).">
+<meta property="og:title" content="Spend Map"><meta property="og:description" content="A private spending dashboard for Indian bank accounts, built from the SMS on your iPhone.">
+<meta property="og:image" content="https://raw.githubusercontent.com/ghosharnab00/spendmap/main/docs/images/social-preview.png">
+<style>
+:root{--ink:#141a33;--mute:#5d6685;--accent:#3d5afe;--bg:#f4f5fa}
+*{box-sizing:border-box}body{margin:0;font:17px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:980px;margin:0 auto;padding:56px 22px}
+.logo{width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,#3d5afe,#7c4dff);display:block;margin-bottom:18px}
+h1{font-size:clamp(36px,6vw,58px);letter-spacing:-.03em;line-height:1.05;margin:0 0 14px}
+p.lead{font-size:clamp(18px,2.4vw,22px);color:var(--mute);max-width:720px;margin:0 0 26px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:34px}
+a.btn{display:inline-block;padding:13px 22px;border-radius:14px;font-weight:650;text-decoration:none;border:1.5px solid var(--accent);color:var(--accent);background:#fff}
+a.btn.primary{background:var(--accent);color:#fff}
+img.shot{width:100%;border-radius:18px;box-shadow:0 20px 60px rgba(20,27,60,.18)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin:44px 0}
+.card{background:#fff;border-radius:18px;padding:20px 22px;box-shadow:0 1px 2px rgba(20,27,60,.05),0 10px 28px rgba(20,27,60,.06)}
+.card h3{margin:0 0 6px;font-size:18px}.card p{margin:0;color:var(--mute);font-size:15.5px}
+pre{background:#141a33;color:#e8ecff;border-radius:14px;padding:16px 18px;overflow-x:auto;font-size:15px}
+footer{color:var(--mute);font-size:14px;margin-top:40px}a{color:var(--accent)}
+</style></head><body><div class="wrap">
+<span class="logo" aria-hidden="true"></span>
+<h1>Spend Map</h1>
+<p class="lead">A private spending dashboard for Indian bank accounts, built from the bank SMS on your iPhone. No bank login. No cloud. No account.</p>
+<div class="cta"><a class="btn primary" href="demo/">Try the live demo</a><a class="btn" href="https://github.com/ghosharnab00/spendmap">View on GitHub</a></div>
+<img class="shot" src="images/demo.gif" alt="Spend Map dashboard demo with made-up data">
+<div class="grid">
+<div class="card"><h3>Private by design</h3><p>A short iPhone Shortcut copies only your bank debit and credit alerts into your own iCloud Drive. A small app on your Mac turns them into a dashboard. Nothing is uploaded.</p></div>
+<div class="card"><h3>32 Indian banks</h3><p>Recognised from the SMS sender or wording: UPI, NEFT, cards and autopay. DBS and PNB are verified, the rest are templates the community can confirm.</p></div>
+<div class="card"><h3>Answers, not just charts</h3><p>See how this month compares with last month, where the money went, and ask questions like "how much did I spend on food in November?".</p></div>
+</div>
+<h2>Install on a Mac</h2>
+<pre>brew tap ghosharnab00/spendmap
+brew install spendmap
+spendmap</pre>
+<p>Or clone the repo and run <code>./install.sh --app</code>. Setup for the iPhone takes about 15 minutes, once: <a href="https://github.com/ghosharnab00/spendmap/blob/main/docs/iphone-shortcut.md">step-by-step guide</a>.</p>
+<footer>Open source, MIT license. The demo uses made-up data. Not financial advice.</footer>
+</div></body></html>
