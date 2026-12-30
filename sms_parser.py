@@ -153,7 +153,7 @@ def extract_merchant(text, direction):
     if direction == "debit":
         pats.insert(0, r"\bto\s+pay\s+([A-Za-z0-9 &\.\-']{3,30}?)\s+bill\b")
         pats.insert(0, r";\s*([A-Za-z0-9 &\.\-']{3,40}?)\s+credited\b")
-        pats.insert(1, r"\bto\s+([A-Za-z][A-Za-z0-9 &\.\-']{2,40}?)\s+(?:thru|through|via|using|on|ref|upi)\b")
+        pats.insert(1, r"\bto\s+([A-Za-z][A-Za-z0-9@_ &\.\-']{2,40}?)\s+\(?(?:thru|through|via|using|on|ref|upi)\b")
     pats += [
         r"\bach\s*(?:d)?\s*-\s*([A-Za-z0-9 &\.']{3,40})",
         r"info[:\-]\s*([A-Za-z0-9@ &\.\-'/]{3,60})",

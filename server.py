@@ -100,6 +100,7 @@ def fresh_state():
             "rules": [{"pattern": p, "category": c, "builtin": True} for p, c in DEFAULT_RULES],
             "inbox_path": ICLOUD_INBOX,
             "messages_enabled": False,
+            "monthly_budget": None,
             "ai_mode": "offline",
             "ai_send_transactions": False,
             "account_labels": {},
@@ -629,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/settings":
                 s = STATE["settings"]
-                for k in ("inbox_path", "messages_enabled", "account_labels", "ai_mode", "ai_send_transactions"):
+                for k in ("inbox_path", "messages_enabled", "account_labels", "ai_mode", "ai_send_transactions", "monthly_budget"):
                     if k in payload:
                         s[k] = payload[k]
                 if k := payload.get("add_rule"):

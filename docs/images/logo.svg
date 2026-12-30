@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Spend Map logo">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d5afe"/><stop offset="1" stop-color="#7c4dff"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#g)"/>
+  <circle cx="64" cy="64" r="34" fill="none" stroke="#fff" stroke-width="9" opacity=".95"/>
+  <circle cx="64" cy="64" r="13" fill="#fff"/>
+  <path d="M64 8v20M64 100v20M8 64h20M100 64h20" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".55"/>
+</svg>

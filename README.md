@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.svg" width="88" alt="Spend Map logo"></p>
+
 # Spend Map
 
 [![tests](https://github.com/ghosharnab00/spendmap/actions/workflows/tests.yml/badge.svg)](https://github.com/ghosharnab00/spendmap/actions/workflows/tests.yml)
@@ -7,6 +9,8 @@
 **A private spending dashboard for Indian bank accounts, built from the bank SMS you already get. iPhone and Mac. No bank login, no cloud, no account.**
 
 iOS does not let apps read your SMS, so most Indian expense trackers either work only on Android or ask for your bank credentials. Spend Map takes a different route: a short iPhone Shortcut copies only your bank debit and credit alerts to a file in your own iCloud Drive, and a small app on your Mac turns them into a dashboard. Nothing is uploaded anywhere.
+
+![Spend Map demo](docs/images/demo.gif)
 
 - **32 Indian banks** recognised from the SMS sender or wording ([list](docs/banks.md)), including UPI, NEFT, card and autopay messages. DBS and PNB are verified against real messages, the rest are templates the community can confirm.
 - **Accounts, months, breakdowns:** balance per account, income line and spending bars, category and payee breakdowns, this month vs last month.
@@ -73,6 +77,8 @@ Try it first without a phone: open the **Setup** tab and paste a few SMS, or run
 - **Claude mode (optional, opt-in).** For open-ended questions, Spend Map can send a *summary* of your data (monthly totals, category totals, balances) and your question to the Anthropic API. You must provide your own key: `export ANTHROPIC_API_KEY=...` in the shell that starts the server. The key is never written to a file. Payee names are sent only if you tick a second box. Turn it on in the Ask tab. It is off until you do.
 
 ## Supported banks and contributing
+
+**Is your bank's message read correctly?** Test one message on your own computer: `python3 scripts/check_sms.py "your SMS text"`. It shows what was understood and prints a sample you can contribute (replace real digits and names with made-up ones first). Then use [Verify my bank](https://github.com/ghosharnab00/spendmap/issues/new?template=verify-bank.md) to tell us it works.
 
 **Your bank missing or read wrongly?** [Request it](https://github.com/ghosharnab00/spendmap/issues/new?template=bank-request.md). You only need one redacted example message.
 

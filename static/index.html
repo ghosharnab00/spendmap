@@ -7,18 +7,18 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">Spend Map</div>
+<aside class="side">
+  <div class="brand"><span class="logo">◎</span> Spend Map</div>
   <nav id="tabs">
-    <button data-v="overview" class="on">Overview</button>
-    <button data-v="tx">Transactions</button>
-    <button data-v="ask">Ask</button>
-    <button data-v="review">Review <span id="rv-badge" class="badge" hidden></span></button>
-    <button data-v="rules">Rules</button>
-    <button data-v="setup">Setup</button>
+    <button data-v="overview" class="on"><span class="ic">🏠</span><span class="lb">Home</span></button>
+    <button data-v="tx"><span class="ic">🧾</span><span class="lb">Transactions</span></button>
+    <button data-v="ask"><span class="ic">✨</span><span class="lb">Ask</span></button>
+    <button data-v="review"><span class="ic">🔎</span><span class="lb">Review <span id="rv-badge" class="badge" hidden></span></span></button>
+    <button data-v="rules"><span class="ic">🏷️</span><span class="lb">Rules</span></button>
+    <button data-v="setup"><span class="ic">⚙️</span><span class="lb">Setup</span></button>
   </nav>
-  <div class="live" id="live"><span class="dot"></span><span id="live-text">connecting</span></div>
-</header>
+  <div class="live" id="live"><span class="dot"></span><span id="live-text">connecting</span><button class="themebtn" id="theme" title="Light, dark or automatic">🌓</button></div>
+</aside>
 <main id="app"></main>
 <div id="toast" class="toast" hidden></div>
 <script src="/app.js"></script>

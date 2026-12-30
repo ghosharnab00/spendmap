@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.2.0 (2026-12-31)
+- **New dashboard.** Home shows the answer first: how much you have spent this month against last month's pace (or against a budget you set), with category rings, insight cards, a "To review" queue with one-tap categories, and a day-by-day activity list. Sidebar on desktop, tab bar on phones, light and dark themes.
+- **32 Indian banks** in a registry (`banks.py`). Adding a bank is one entry plus two made-up sample messages. DBS and PNB are verified; the rest are templates.
+- **Ask tab:** offline question engine, with an optional Claude mode (own key, off by default).
+- Upcoming-payment reminders ("will be debited", "due by") are no longer counted as transactions.
+- Rules can have conditions: amount range, direction, date range, day of month, round amounts.
+- Backups: hourly, daily and monthly, plus JSON export and `--restore`.
+- Optional login (`--set-password`).
+- `scripts/check_sms.py` to test a single message locally; issue templates to request or verify a bank.
+- One-command installer (`./install.sh --app`), Homebrew tap.
+
+## 0.1.0 (2026-12-30)
+- First public release: iPhone Shortcut feed, local Mac server, DBS and PNB parsing, basic dashboard.
