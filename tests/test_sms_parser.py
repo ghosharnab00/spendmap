@@ -66,7 +66,7 @@ We have transferred Rs. 1500.00 from your account ending with XXXXXXXX1111 to pa
 #SMS#
 Date: 30 December 2026 at 7:00 PM
 Sender:
-Hi! Your Dec 2026 salary transfer of Rs 1,00,000 from Acme Pvt Ltd has been initiated. - RazorpayX Payroll
+Hi! Your Dec 2026 salary transfer of Rs 1,00,000 from Acme Pvt Ltd has been initiated. - ExamplePay Payroll
 """
         txs, reviews, skipped = parse_blob(blob)
         self.assertEqual([t["bank"] for t in txs], ["DBS", "DBS"])

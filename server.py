@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 import sms_parser
+import ask
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
@@ -99,6 +100,8 @@ def fresh_state():
             "rules": [{"pattern": p, "category": c, "builtin": True} for p, c in DEFAULT_RULES],
             "inbox_path": ICLOUD_INBOX,
             "messages_enabled": False,
+            "ai_mode": "offline",
+            "ai_send_transactions": False,
             "account_labels": {},
         },
         "meta": {"inbox_mtime": 0, "inbox_size": 0, "messages_rowid": 0},
@@ -122,8 +125,11 @@ def load_state():
         for k, v in base["settings"].items():
             loaded["settings"].setdefault(k, v)
         # built-in rules always come from the code (so improvements reach saved data); user rules are kept
-        mine = [r for r in loaded["settings"]["rules"] if not r.get("builtin")]
-        loaded["settings"]["rules"] = mine + base["settings"]["rules"]
+        rules = loaded["settings"]["rules"]
+        first_builtin = next((i for i, r in enumerate(rules) if r.get("builtin")), len(rules))
+        head = [r for r in rules[:first_builtin] if not r.get("builtin")]
+        tail = [r for r in rules[first_builtin:] if not r.get("builtin")]
+        loaded["settings"]["rules"] = head + base["settings"]["rules"] + tail
         have = {c["name"] for c in loaded["settings"]["categories"]}
         loaded["settings"]["categories"] += [c for c in base["settings"]["categories"] if c["name"] not in have]
         STATE = loaded
@@ -188,9 +194,18 @@ def _compile(pattern):
     return rx
 
 
-def match_rule(merchant, raw):
+def match_rule(merchant, raw, amount=None, direction=None, date=None):
     low = f"{merchant} {sms_parser.narration(raw)}".lower()
     for r in STATE["settings"]["rules"]:
+        if amount is not None:
+            if r.get("max_amount") is not None and amount > r["max_amount"]:
+                continue
+            if r.get("min_amount") is not None and amount < r["min_amount"]:
+                continue
+        if r.get("direction") and direction and r["direction"] != direction:
+            continue
+        if date and ((r.get("date_from") and date < r["date_from"]) or (r.get("date_to") and date > r["date_to"])):
+            continue
         rx = _compile(r["pattern"])
         if rx and rx.search(low):
             return r["category"]
@@ -209,7 +224,7 @@ def computed_transactions():
         x = dict(t)
         cat = t.get("cat")
         if not cat:
-            cat = match_rule(t.get("merchant", ""), t.get("raw", ""))
+            cat = match_rule(t.get("merchant", ""), t.get("raw", ""), t.get("amount"), t.get("direction"), t.get("date"))
         if not cat:
             cat = "Other Income" if t["direction"] == "credit" else "Uncategorised"
         x["category"] = cat
@@ -450,6 +465,7 @@ class Handler(BaseHTTPRequestHandler):
                     "settings": STATE["settings"],
                     "status": dict(WATCH_STATUS),
                     "inbox_path": STATE["settings"].get("inbox_path"),
+                    "ai": {"claude_key_found": ask.claude_available(), "model": ask.MODEL},
                 })
         if path == "/api/export.json":
             with LOCK:
@@ -506,6 +522,22 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             if path == "/api/ingest":
                 return self._json(ingest_blob(payload.get("text", ""), payload.get("source", "paste")))
+
+            if path == "/api/ask":
+                q = (payload.get("question") or "").strip()[:500]
+                if not q:
+                    return self._json({"error": "Type a question first."}, 400)
+                txs = computed_transactions()
+                mode = STATE["settings"].get("ai_mode", "offline")
+                try:
+                    if mode == "claude" and ask.claude_available():
+                        text = ask.answer_claude(q, txs, STATE["settings"].get("ai_send_transactions", False))
+                        return self._json({"answer": text, "mode": "claude"})
+                    text = ask.answer_offline(q, txs, STATE["settings"]["categories"])
+                    return self._json({"answer": text, "mode": "offline"})
+                except RuntimeError as e:
+                    return self._json({"answer": ask.answer_offline(q, txs, STATE["settings"]["categories"]),
+                                       "mode": "offline", "warning": str(e)})
 
             if path == "/api/reparse":
                 # re-read every stored message with the current parser (keeps manual categories)
@@ -582,12 +614,22 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/settings":
                 s = STATE["settings"]
-                for k in ("inbox_path", "messages_enabled", "account_labels"):
+                for k in ("inbox_path", "messages_enabled", "account_labels", "ai_mode", "ai_send_transactions"):
                     if k in payload:
                         s[k] = payload[k]
                 if k := payload.get("add_rule"):
                     if k.get("pattern") and k.get("category") in category_kinds():
-                        s["rules"].insert(0, {"pattern": k["pattern"].lower(), "category": k["category"], "builtin": False})
+                        rule = {"pattern": k["pattern"].lower(), "category": k["category"], "builtin": False}
+                        for extra in ("max_amount", "min_amount", "direction", "date_from", "date_to"):
+                            if k.get(extra) not in (None, ""):
+                                rule[extra] = k[extra]
+                        if k.get("position") == "end":
+                            s["rules"].append(rule)
+                        elif k.get("position") == "after_builtin":
+                            last = max((i for i, r in enumerate(s["rules"]) if r.get("builtin")), default=-1)
+                            s["rules"].insert(last + 1, rule)
+                        else:
+                            s["rules"].insert(0, rule)
                 if (k := payload.get("delete_rule")) is not None:
                     if 0 <= k < len(s["rules"]):
                         s["rules"].pop(k)

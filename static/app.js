@@ -95,12 +95,13 @@ function render() {
   rb.hidden = !S.review.length; rb.textContent = S.review.length;
   updateLive(true);
   const app = $("#app");
-  app.innerHTML = ({ overview: vOverview, tx: vTx, review: vReview, rules: vRules, setup: vSetup }[view])();
+  app.innerHTML = ({ overview: vOverview, tx: vTx, ask: vAsk, review: vReview, rules: vRules, setup: vSetup }[view])();
   if (view === "setup") bindSetup();
   if (view === "rules") bindRules();
   if (view === "tx") bindTx();
   if (view === "review") bindReview();
   if (view === "overview") bindOverview();
+  if (view === "ask") bindAsk();
 }
 
 function monthBar() {
@@ -333,6 +334,7 @@ function bindSetup() {
 }
 
 document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => { view = b.dataset.v; render(); }));
+if (["overview", "tx", "ask", "review", "rules", "setup"].includes(location.hash.slice(1))) view = location.hash.slice(1);
 load().catch(() => updateLive(false));
 setInterval(poll, 2500);
 
@@ -460,4 +462,36 @@ function bindOverview() {
     if (i >= 0 && i < ms.length) { month = ms[i]; render(); }
   }));
   document.querySelectorAll(".bar-row").forEach((r) => (r.onclick = () => { F.cat = r.dataset.cat; view = "tx"; render(); }));
+}
+
+
+/* =====================  Ask  ===================== */
+let askLog = [];
+function vAsk() {
+  const ai = S.settings.ai_mode === "claude", key = S.ai && S.ai.claude_key_found;
+  const chips = ["How much did I spend last month?", "What is my income each month?", "Top 5 merchants in December",
+    "How much on food in November?", "What are my balances?", "How much did I save in December?", "Average monthly spending"];
+  return `<div class="card" style="margin-bottom:14px"><h2>Ask about your money</h2>
+    <div class="row"><input id="ask-q" placeholder="e.g. How much did I spend on groceries last month?" style="flex:1;min-width:240px"><button class="btn primary" id="ask-go">Ask</button></div>
+    <div class="row">${chips.map((c) => `<button class="btn small chip">${esc(c)}</button>`).join("")}</div>
+    <div id="ask-out">${askLog.map((m) => `<div class="card" style="margin-top:10px"><div class="small mut">${esc(m.q)} <span class="tag">${m.mode === "claude" ? "Claude" : "offline"}</span></div><pre style="white-space:pre-wrap;margin:6px 0 0">${esc(m.a)}</pre>${m.w ? `<div class="small warn-t">${esc(m.w)}</div>` : ""}</div>`).join("")}</div></div>
+  <div class="card"><h2>How answers are made</h2>
+    <p class="small"><b>Offline mode (default):</b> a built-in engine answers common questions from your data on this computer. Nothing is sent anywhere.</p>
+    <p class="small"><b>Claude mode (optional):</b> for open-ended questions, Spend Map sends a <i>summary</i> of your data (monthly totals and category totals, plus balances) and your question to the Anthropic API. It needs your own API key set as <code>ANTHROPIC_API_KEY</code> before starting Spend Map. ${key ? '<span class="ok-t">A key was found.</span>' : '<span class="warn-t">No key found, so Claude mode cannot run.</span>'}</p>
+    <label class="small"><input type="checkbox" id="ai-on" ${ai ? "checked" : ""} ${key ? "" : "disabled"}> Use Claude for answers (sends the summary above to Anthropic)</label><br>
+    <label class="small"><input type="checkbox" id="ai-tx" ${S.settings.ai_send_transactions ? "checked" : ""} ${key ? "" : "disabled"}> Also send my 150 most recent transactions, including payee names</label></div>`;
+}
+function bindAsk() {
+  const go = async (q) => {
+    q = (q || $("#ask-q").value).trim(); if (!q) return;
+    $("#ask-go").disabled = true; $("#ask-go").textContent = "Thinking...";
+    const r = await post("/api/ask", { question: q });
+    askLog.unshift({ q, a: r.answer || r.error, mode: r.mode, w: r.warning });
+    render();
+  };
+  $("#ask-go").onclick = () => go();
+  $("#ask-q").onkeydown = (e) => { if (e.key === "Enter") go(); };
+  document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => go(c.textContent)));
+  $("#ai-on").onchange = async (e) => { await post("/api/settings", { ai_mode: e.target.checked ? "claude" : "offline" }); load(); };
+  $("#ai-tx").onchange = async (e) => { await post("/api/settings", { ai_send_transactions: e.target.checked }); load(); };
 }

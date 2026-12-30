@@ -6,12 +6,19 @@ It was built for Indian bank SMS (INR, UPI, NEFT, card bills) and tested with DB
 
 ## What you get
 
+![Dashboard](docs/images/dashboard.png)
+
 - How many bank accounts you have, with the latest balance read from each account's SMS.
 - Click an account (or "All accounts") to see it month by month: an income line and spending bars.
 - Click a month to see the expenditure breakdown by category, the income breakdown, and where income came from.
 - Transactions with search, filters and one-click recategorising. It remembers your choice for that merchant.
+- **Ask**: type a question like "How much did I spend on food last month?" and get an answer. It works offline by default. An optional Claude mode handles open-ended questions (see below).
 - A Review queue for bank messages it could not read, so nothing is silently lost.
 - Your data is stored on disk, backed up automatically, and updated incrementally. Repeats are ignored.
+
+![Transactions](docs/images/transactions.png)
+
+All screenshots use made-up demo data.
 
 ## How it works
 
@@ -22,30 +29,35 @@ iPhone Messages  ->  iPhone Shortcut  ->  a text file in iCloud Drive  ->  Spend
 
 macOS blocks other apps from reading your Messages database, so the iPhone does the reading and hands the Mac a plain text file through iCloud Drive. The Shortcut only writes messages that contain "debited", "credited" or "transferred". OTPs and promotional texts are never written.
 
-## Quick start (Mac)
-
-Requirements: macOS with Python 3 (`/usr/bin/python3` is fine), an iPhone, and iCloud Drive on for both devices with the same Apple ID.
+## Install (macOS, about two minutes)
 
 ```bash
-git clone <this repository>
-cd spendmap-public
-./run.sh            # starts the server and opens http://127.0.0.1:8765
+git clone https://github.com/ghosharnab00/spendmap.git
+cd spendmap
+./install.sh --app    # checks Python, runs the tests, creates your private data folder,
+                      # prepares the iCloud inbox, builds "Spend Map.app", starts the dashboard
 ```
 
-Optional:
+Useful flags: `--autostart` (keep it running from login), `--no-open` (do not open the browser). The installer is safe to run again.
 
-```bash
-./make-app.sh             # builds a double-clickable "Spend Map.app" in the parent folder
-./install-autostart.sh    # keep it running from login (remove with --remove)
-python3 server.py --set-password   # turn on a login (user name: spendmap)
-python3 -I tests/test_sms_parser.py  # run the tests
-```
+The only requirement is the Python 3 that comes with macOS (`/usr/bin/python3`, installed with the Xcode command line tools). There is nothing to `pip install`.
 
-Try it without a phone: open the **Setup** tab and paste a few SMS into the box.
+Not on a Mac? Run `python3 server.py` and use the paste box in the Setup tab. The iPhone route needs iCloud Drive, which is Apple only.
 
-## Connect your iPhone
+Then connect your iPhone: [docs/iphone-shortcut.md](docs/iphone-shortcut.md) (about 15 minutes, once).
 
-Follow [docs/iphone-shortcut.md](docs/iphone-shortcut.md). It takes about 15 minutes once.
+Try it first without a phone: open the **Setup** tab and paste a few SMS, or run `python3 tests/make_demo_sms.py` to generate fake messages to paste.
+
+## Ask: questions about your money
+
+![Ask](docs/images/ask.png)
+
+- **Offline mode (default).** A built-in engine answers things like "how much did I spend in November", "top 5 merchants in October", "what is my income each month", "what are my balances", "how much did I save in December". Nothing leaves your computer.
+- **Claude mode (optional, opt-in).** For open-ended questions, Spend Map can send a *summary* of your data (monthly totals, category totals, balances) and your question to the Anthropic API. You must provide your own key: `export ANTHROPIC_API_KEY=...` in the shell that starts the server. The key is never written to a file. Payee names are sent only if you tick a second box. Turn it on in the Ask tab. It is off until you do.
+
+## Architecture
+
+See [docs/architecture.md](docs/architecture.md).
 
 ## Where your data lives, and backups
 
@@ -78,6 +90,8 @@ Moving to another Mac or Apple ID: copy the `data/` folder across. Nothing depen
 ## Categories and rules
 
 Built-in rules cover food, groceries, transport, shopping, subscriptions, bills, insurance, health, travel, entertainment, cards, cash, EMIs, investments, salary and interest. Change a transaction's category and tick "Remember" to create your own rule. Your rules always win over built-in ones. Manage them in the **Rules** tab.
+
+Rules can also have conditions, set through the API (`POST /api/settings` with `add_rule`): `max_amount`, `min_amount`, `direction` (`debit` or `credit`), `date_from`, `date_to`, and `position` (`end` for a low-priority fallback, `after_builtin` to rank just below the built-in rules). Examples: treat every small UPI payment as food, or label everything in a date range as a wedding or a trip.
 
 Self transfers between your own accounts (same amount, opposite direction, one day apart, different banks) are paired and excluded from income and spending.
 
