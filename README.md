@@ -77,9 +77,13 @@ The only requirement is the Python 3 that comes with macOS (`/usr/bin/python3`, 
 
 Spend Map is built for iPhone and Mac. (`python3 server.py` also runs elsewhere, and you can paste SMS into the Setup tab, but the automatic feed needs an iPhone with iCloud Drive.)
 
-Then connect your iPhone: [docs/iphone-shortcut.md](docs/iphone-shortcut.md) (about 15 minutes, once).
+Then connect your iPhone: **[add the ready-made Shortcut](https://www.icloud.com/shortcuts/b4bf6def602747d98cd6c00ad7d6abf1)** and follow [docs/iphone-shortcut.md](docs/iphone-shortcut.md) (about 5 minutes, once).
 
 Try it first without a phone: open the **Setup** tab and paste a few SMS, or run `python3 tests/make_demo_sms.py` to generate fake messages to paste.
+
+## Sync from your Mac too
+
+If the Shortcut has synced to your Mac through iCloud, Spend Map can run it there: press **Sync now**, or turn on "Sync automatically when I open Spend Map" in Setup. Your Mac needs to receive your texts (iPhone: Settings, Messages, Text Message Forwarding).
 
 ## Ask: questions about your money
 

@@ -10,7 +10,6 @@ Spend Map is for **iPhone and Mac**. iOS does not let apps read SMS, so the iPho
 
 ## Later
 - SQLite storage for very large histories (the JSON store is fine for several thousand transactions).
-- A ready-made, shareable Shortcut file and a one-tap install link.
 - Credit card statements as a second feed.
 - Optional encrypted backup to a folder you choose.
 

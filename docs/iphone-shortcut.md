@@ -1,5 +1,18 @@
 # iPhone Shortcut setup
 
+## One-tap install
+
+**[Add the Shortcut to your iPhone](https://www.icloud.com/shortcuts/b4bf6def602747d98cd6c00ad7d6abf1)** (opens in the Shortcuts app). The same file is in this repo: [`shortcuts/SpendMap-Sync.shortcut`](../shortcuts/SpendMap-Sync.shortcut).
+
+After adding it:
+1. Open the shortcut and find the last action, **Append to Text File**. Set its folder to **iCloud Drive, then SpendMap**, with file path `bank-sms.txt`. The shortcut points at the folder on the author's phone, so you must choose yours once.
+2. Run it once and choose **Always Allow** when iOS asks about sharing messages with the file.
+3. Check that the file `iCloud Drive/SpendMap/bank-sms.txt` fills in on your Mac.
+
+The ready-made shortcut looks at the **last 14 days** of messages, which is right for everyday syncing. To bring in older history once, change "14 days" in the first action to "6 months" (or more), run it, then set it back.
+
+The steps below describe how it is built, in case you want to adapt it.
+
 The Shortcut reads your recent messages, keeps only bank debit and credit alerts, and appends them to a text file in iCloud Drive. Spend Map watches that file.
 
 The Shortcuts app cannot export a shortcut as a file from a script, so this guide describes how to build it by hand. If you export or share your own copy ("Share, Copy iCloud Link"), you can add that link here.
