@@ -91,7 +91,7 @@ Moving to another Mac or Apple ID: copy the `data/` folder across. Nothing depen
 
 Built-in rules cover food, groceries, transport, shopping, subscriptions, bills, insurance, health, travel, entertainment, cards, cash, EMIs, investments, salary and interest. Change a transaction's category and tick "Remember" to create your own rule. Your rules always win over built-in ones. Manage them in the **Rules** tab.
 
-Rules can also have conditions, set through the API (`POST /api/settings` with `add_rule`): `max_amount`, `min_amount`, `direction` (`debit` or `credit`), `date_from`, `date_to`, and `position` (`end` for a low-priority fallback, `after_builtin` to rank just below the built-in rules). Examples: treat every small UPI payment as food, or label everything in a date range as a wedding or a trip.
+Rules can also have conditions, set through the API (`POST /api/settings` with `add_rule`): `max_amount`, `min_amount`, `direction` (`debit` or `credit`), `date_from`, `date_to`, `days` (days of the month, for example `[1, 5]`), `multiple_of` (round amounts), and `position` (`end` for a low-priority fallback, `after_builtin` to rank just below the built-in rules). Examples: treat every small UPI payment as food, label everything in a date range as a wedding or a trip, or file round-amount debits on the 1st and 5th as monthly SIPs.
 
 Self transfers between your own accounts (same amount, opposite direction, one day apart, different banks) are paired and excluded from income and spending.
 

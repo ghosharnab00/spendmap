@@ -206,6 +206,10 @@ def match_rule(merchant, raw, amount=None, direction=None, date=None):
             continue
         if date and ((r.get("date_from") and date < r["date_from"]) or (r.get("date_to") and date > r["date_to"])):
             continue
+        if date and r.get("days") and int(date[8:10]) not in r["days"]:
+            continue
+        if amount is not None and r.get("multiple_of") and amount % r["multiple_of"] != 0:
+            continue
         rx = _compile(r["pattern"])
         if rx and rx.search(low):
             return r["category"]
@@ -620,7 +624,7 @@ class Handler(BaseHTTPRequestHandler):
                 if k := payload.get("add_rule"):
                     if k.get("pattern") and k.get("category") in category_kinds():
                         rule = {"pattern": k["pattern"].lower(), "category": k["category"], "builtin": False}
-                        for extra in ("max_amount", "min_amount", "direction", "date_from", "date_to"):
+                        for extra in ("max_amount", "min_amount", "direction", "date_from", "date_to", "days", "multiple_of"):
                             if k.get(extra) not in (None, ""):
                                 rule[extra] = k[extra]
                         if k.get("position") == "end":
