@@ -79,6 +79,7 @@ Everything is in the `data/` folder next to `server.py` (ignored by git):
 | File | What it is |
 |---|---|
 | `data/state.json` | all transactions, your rules and categories |
+| `data/backups/hourly/` | hourly copies, the last 48 are kept |
 | `data/backups/state-YYYYMMDD.json` | a daily copy, the last 14 are kept |
 | `data/backups/monthly/state-YYYYMM.json` | one copy per month, kept forever |
 
