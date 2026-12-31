@@ -74,15 +74,18 @@ Re-running is safe: Spend Map ignores messages it has already stored. If a large
 
 The phone can only provide messages it still stores. Check Settings, Messages, Keep Messages.
 
-## Live updates (not yet verified by the author)
+## Live updates (set up by the author, first real bank text still to be confirmed)
 
-The idea is an automation so new bank texts are written as they arrive, with nothing to tap:
+Two automations run the same Shortcut the moment a matching text arrives, so nothing needs a tap. They reuse the Shortcut above, whose 14-day window and duplicate checking make a repeat run harmless.
 
-1. Shortcuts, Automation, **+**, **Message**.
-2. **Message Contains** `debited`, **Run Immediately**. Create a second one for `credited`.
-3. Actions: the same **Text** (with **Shortcut Input** as the message), **Match Text**, **If**, **Append to Text File**.
+1. Shortcuts, open the **Library**, tap **Automation**.
+2. Tap the **+** at the bottom. On recent iOS versions this opens an empty shortcut with an action list. Tap the **Automation** chip, then **Message**.
+3. Change the filter from **Sender** to **Message**, so it reads **Message contains** `debited`.
+4. Add the action **Run Shortcut** and choose **SpendMap Backfill**.
+5. Tap the small arrow next to "When I receive a message". Check that **Automation** is on and **Confirm Before Run** is off. iOS may ask you once to confirm running without asking.
+6. Rename it (for example "SpendMap on debited"). Duplicate it, change the word to `credited`, turn **Automation** on in the copy (duplicates start switched off), and rename it.
 
-This part has not been tested end to end. If you try it, please document what works.
+Notes: the Mac tidies the inbox file by itself, because each run re-adds recent messages. A matching word in any text (not only a bank's) starts a run; non-bank texts are filtered out by the Shortcut.
 
 ## Troubleshooting
 
