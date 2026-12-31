@@ -12,9 +12,11 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 os.environ["SPENDMAP_DATA"] = tempfile.mkdtemp()
 sys.path.insert(0, ROOT)
 import server, ask  # noqa: E402
+server.OFFSITE_DISABLED = True  # a demo build must never read or write your real backups
 
 demo = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "make_demo_sms.py")], capture_output=True, text=True).stdout
 server.load_state()
+assert not server.STATE["transactions"], "demo build must start empty"
 server.ingest_blob(demo, "demo")
 server.STATE["settings"]["rules"].insert(0, {"pattern": "a sharma", "category": "Parents & Family", "builtin": False})
 txs = server.computed_transactions()
@@ -24,8 +26,10 @@ answers = {q: ask.answer_offline(q, txs, server.STATE["settings"]["categories"])
 demo_settings = dict(server.STATE["settings"])
 demo_settings["inbox_path"] = "~/Library/Mobile Documents/com~apple~CloudDocs/SpendMap/bank-sms.txt"
 demo_settings["monthly_budget"] = 60000
+demo_settings["offsite_backup_dir"] = "~/Library/Mobile Documents/com~apple~CloudDocs/SpendMap/backups"
 state = {"version": 1, "transactions": txs, "review": [], "settings": demo_settings,
-         "status": {"inbox": "demo", "messages": "off", "last_ingest": None}, "inbox_path": "(demo)",
+         "status": {"inbox": "demo", "messages": "off", "last_ingest": None},
+         "backup": {"last_copy": "2026-12-26T21:00:00", "folder": None, "error": None, "recovered": None, "data_dir": "~/Library/Application Support/SpendMap"}, "inbox_path": "(demo)",
          "ai": {"claude_key_found": False, "model": "demo"}, "refresh": {"running": False}}
 
 out = os.path.join(ROOT, "docs", "demo")

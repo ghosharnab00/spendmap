@@ -81,6 +81,17 @@ Then connect your iPhone: **[add the ready-made Shortcut](https://www.icloud.com
 
 Try it first without a phone: open the **Setup** tab and paste a few SMS, or run `python3 tests/make_demo_sms.py` to generate fake messages to paste.
 
+## Your data stays safe
+
+Your transactions live in one file on your Mac. Spend Map protects it in layers:
+
+- Hourly, daily and monthly snapshots next to it.
+- A **second copy outside that folder**, written on every change. On a Mac with iCloud Drive it goes to `iCloud Drive/SpendMap/backups` by default (30 daily copies, one per month forever). You can point it at an external drive in Setup.
+- If the main file is damaged or deleted, the next start restores the newest good copy by itself. The damaged file is kept, never thrown away.
+- A save that suddenly holds far fewer transactions never overwrites the good copy.
+
+Nothing leaves your own devices. Time Machine on top of this is still a good idea.
+
 ## Sync from your Mac too
 
 If the Shortcut has synced to your Mac through iCloud, Spend Map can run it there: press **Sync now**, or turn on "Sync automatically when I open Spend Map" in Setup. Your Mac needs to receive your texts (iPhone: Settings, Messages, Text Message Forwarding).

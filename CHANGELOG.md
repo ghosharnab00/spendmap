@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Backups: a second copy outside the data folder (iCloud Drive by default), automatic recovery when the main file is damaged or missing, a backup card in Setup, and tests for all of it.
+- Fix: the live demo shipped without its data file and its nav bar covered the page on narrow screens.
+- Fix: the budget card says "Left to spend" when a budget is set.
+
 ## 0.2.0 (2026-12-31)
 - **New dashboard.** Home shows the answer first: how much you have spent this month against last month's pace (or against a budget you set), with category rings, insight cards, a "To review" queue with one-tap categories, and a day-by-day activity list. Sidebar on desktop, tab bar on phones, light and dark themes.
 - **32 Indian banks** in a registry (`banks.py`). Adding a bank is one entry plus two made-up sample messages. DBS and PNB are verified; the rest are templates.

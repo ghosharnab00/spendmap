@@ -33,6 +33,15 @@ BACKUP_DIR = os.path.join(DATA_DIR, "backups")
 ICLOUD_INBOX = os.path.expanduser(
     "~/Library/Mobile Documents/com~apple~CloudDocs/SpendMap/bank-sms.txt")
 MESSAGES_DB = os.path.expanduser("~/Library/Messages/chat.db")
+ICLOUD_ROOT = os.path.dirname(os.path.dirname(ICLOUD_INBOX))
+ICLOUD_BACKUPS = os.path.join(os.path.dirname(ICLOUD_INBOX), "backups")
+OFFSITE_DISABLED = False  # set by --no-watch (tests) so a test run can never touch the real second copy
+BACKUP_STATUS = {"last_copy": None, "folder": None, "error": None, "recovered": None}
+
+
+def default_offsite():
+    """Second copy of your data. On a Mac with iCloud Drive it is iCloud Drive/SpendMap/backups."""
+    return ICLOUD_BACKUPS if os.path.isdir(ICLOUD_ROOT) else ""
 
 LOCK = threading.RLock()
 
@@ -104,6 +113,7 @@ def fresh_state():
             "monthly_budget": None,
             "auto_refresh": False,
             "refresh_shortcut": "SpendMap Backfill",
+            "offsite_backup_dir": default_offsite(),
             "ai_mode": "offline",
             "ai_send_transactions": False,
             "account_labels": {},
@@ -121,9 +131,18 @@ WATCH_STATUS = {"inbox": "not checked", "messages": "off", "last_ingest": None}
 def load_state():
     global STATE
     os.makedirs(DATA_DIR, exist_ok=True)
+    loaded = None
     if os.path.exists(STATE_PATH):
-        with open(STATE_PATH, "r", encoding="utf-8") as f:
-            loaded = json.load(f)
+        try:
+            with open(STATE_PATH, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+        except Exception as e:
+            bad = STATE_PATH + ".damaged-" + time.strftime("%Y%m%d-%H%M%S")
+            shutil.copy2(STATE_PATH, bad)
+            loaded = recover_state(f"state.json could not be read ({e}); damaged file kept as {os.path.basename(bad)}")
+    else:
+        loaded = recover_state("no state.json found")
+    if loaded is not None:
         base = fresh_state()
         for k in base:
             loaded.setdefault(k, base[k])
@@ -138,6 +157,65 @@ def load_state():
         have = {c["name"] for c in loaded["settings"]["categories"]}
         loaded["settings"]["categories"] += [c for c in base["settings"]["categories"] if c["name"] not in have]
         STATE = loaded
+
+
+def _tx_count(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return len(d.get("transactions", {})), d
+    except Exception:
+        return -1, None
+
+
+def recover_state(reason):
+    """Find the best backup (most transactions, then newest) and use it. Returns the state or None."""
+    cands = []
+    for root in (BACKUP_DIR, "" if OFFSITE_DISABLED else default_offsite(), os.environ.get("SPENDMAP_EXTRA_BACKUP") or ""):
+        if not root or not os.path.isdir(root):
+            continue
+        for dp, _dn, fns in os.walk(root):
+            for fn in fns:
+                if fn.endswith(".json") and not fn.startswith("spendmap-suspect"):
+                    cands.append(os.path.join(dp, fn))
+    best = None
+    for c in cands:
+        n, d = _tx_count(c)
+        if n >= 0 and (best is None or (n, os.path.getmtime(c)) > (best[0], best[1])):
+            best = (n, os.path.getmtime(c), c, d)
+    if not best or best[0] == 0:
+        return None
+    BACKUP_STATUS["recovered"] = f"{reason}. Restored {best[0]} transactions from {best[2]}"
+    print("RECOVERED:", BACKUP_STATUS["recovered"], flush=True)
+    return best[3]
+
+
+def offsite_copy():
+    """Second copy outside the data folder (iCloud Drive by default). Never raises."""
+    d = STATE["settings"].get("offsite_backup_dir")
+    if not d or OFFSITE_DISABLED:
+        return
+    try:
+        d = os.path.expanduser(d)
+        os.makedirs(d, exist_ok=True)
+        latest = os.path.join(d, "spendmap-latest.json")
+        new_n = len(STATE["transactions"])
+        old_n = _tx_count(latest)[0]
+        if old_n >= 20 and new_n < old_n // 2:
+            # something is wrong (empty or truncated state): keep the good copy, park this one aside
+            shutil.copyfile(STATE_PATH, os.path.join(d, "spendmap-suspect-" + time.strftime("%Y%m%d-%H%M%S") + ".json"))
+            BACKUP_STATUS["error"] = f"Skipped overwriting the good copy ({old_n} transactions) with a state of only {new_n}."
+            return
+        for name in ("spendmap-latest.json", f"spendmap-{time.strftime('%Y%m%d')}.json", f"spendmap-{time.strftime('%Y%m')}-month.json"):
+            tmp = os.path.join(d, name + ".tmp")
+            shutil.copyfile(STATE_PATH, tmp)
+            os.replace(tmp, os.path.join(d, name))
+        days = sorted(f for f in os.listdir(d) if re.fullmatch(r"spendmap-\d{8}\.json", f))
+        for old in days[:-30]:
+            os.remove(os.path.join(d, old))
+        BACKUP_STATUS.update(last_copy=now_iso(), folder=d, error=None)
+    except Exception as e:
+        BACKUP_STATUS["error"] = str(e)
 
 
 def save_state():
@@ -173,6 +251,7 @@ def save_state():
         if extra and os.path.isdir(extra):
             shutil.copy2(STATE_PATH, os.path.join(extra, f"spendmap-state-{time.strftime('%Y%m%d')}.json"))
     os.replace(tmp, STATE_PATH)
+    offsite_copy()
 
 
 def bump():
@@ -509,6 +588,7 @@ class Handler(BaseHTTPRequestHandler):
                     "inbox_path": STATE["settings"].get("inbox_path"),
                     "ai": {"claude_key_found": ask.claude_available(), "model": ask.MODEL},
                     "refresh": dict(REFRESH),
+                    "backup": {**BACKUP_STATUS, "data_dir": DATA_DIR},
                 })
         if path == "/api/export.json":
             with LOCK:
@@ -565,6 +645,10 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             if path == "/api/ingest":
                 return self._json(ingest_blob(payload.get("text", ""), payload.get("source", "paste")))
+
+            if path == "/api/backup":
+                save_state()
+                return self._json({"ok": True, "backup": dict(BACKUP_STATUS)})
 
             if path == "/api/refresh":
                 started = run_refresh()
@@ -664,7 +748,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/settings":
                 s = STATE["settings"]
-                for k in ("inbox_path", "messages_enabled", "account_labels", "ai_mode", "ai_send_transactions", "monthly_budget", "auto_refresh", "refresh_shortcut"):
+                for k in ("inbox_path", "messages_enabled", "account_labels", "ai_mode", "ai_send_transactions", "monthly_budget", "auto_refresh", "refresh_shortcut", "offsite_backup_dir"):
                     if k in payload:
                         s[k] = payload[k]
                 if k := payload.get("add_rule"):
@@ -736,7 +820,11 @@ def main():
         bump()
         print(f"Restored {added} transactions from {args.restore}.")
         return
+    global OFFSITE_DISABLED
+    OFFSITE_DISABLED = bool(args.no_watch)
     load_state()
+    with LOCK:
+        offsite_copy()  # make sure the second copy exists and is current at every start
     if not args.no_watch:
         threading.Thread(target=watch_inbox, daemon=True).start()
         threading.Thread(target=watch_messages, daemon=True).start()

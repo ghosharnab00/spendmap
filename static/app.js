@@ -295,6 +295,20 @@ function bindRules() {
   document.querySelectorAll("[data-rdel]").forEach((b) => (b.onclick = async () => { await post("/api/settings", { delete_rule: +b.dataset.rdel }); load(); }));
 }
 
+function backupBody() {
+  const b = S.backup || {}, off = (S.settings.offsite_backup_dir || "");
+  const when = b.last_copy ? new Date(b.last_copy).toLocaleString() : "not yet";
+  const warn = !off ? `<p class="warn-t"><b>No second copy yet.</b> Your data exists in one folder only. Type a folder below (iCloud Drive or an external drive) so it survives a lost or broken Mac.</p>` : "";
+  return `${b.recovered ? `<p class="warn-t"><b>Recovered automatically:</b> ${esc(b.recovered)}</p>` : ""}
+    ${b.error ? `<p class="warn-t">${esc(b.error)}</p>` : ""}${warn}
+    <p class="small"><b>Main copy:</b> <code>${esc(b.data_dir || "")}</code> (plus hourly, daily and monthly snapshots next to it)</p>
+    <p class="small"><b>Second copy:</b> ${off ? `<code>${esc(off)}</code>, last written <b>${esc(when)}</b>. Updated on every change; keeps 30 daily copies and one per month forever.` : "off"}</p>
+    <div class="row"><input id="bk-dir" placeholder="Folder for the second copy" value="${esc(off)}" style="flex:1;min-width:220px">
+      <button class="btn" id="bk-save">Save folder</button><button class="btn primary" id="bk-now">Back up now</button></div>
+    <p class="small mut">If the main file is ever damaged or deleted, Spend Map restores the newest good copy by itself when it starts.
+      <a href="/api/export.json">Download a backup file</a></p>`;
+}
+
 function vSetup() {
   const st = S.status;
   const dir = (S.inbox_path || "").replace(/\/[^/]*$/, "");
@@ -308,6 +322,9 @@ function vSetup() {
   <div class="card"><h2>Try it now: paste SMS</h2>
     <textarea id="paste" placeholder="Paste one or more bank SMS. Separate messages with a blank line."></textarea>
     <div class="row"><button class="btn primary" id="paste-go">Add to Spend Map</button><span id="paste-res" class="small mut"></span></div></div></div>
+  <div class="card" style="margin-top:14px"><h2>Your data is backed up</h2>
+    ${backupBody()}
+  </div>
   <div class="card" style="margin-top:14px"><h2>Sync from this Mac</h2>
     <p class="small">If the <b>${esc(S.settings.refresh_shortcut || "SpendMap Backfill")}</b> shortcut has synced to this Mac through iCloud (open the Shortcuts app to check), Spend Map can run it here to pull in new bank messages, with no phone needed. Your Mac must receive your texts (iPhone: Settings, Messages, Text Message Forwarding).</p>
     <label class="small"><input type="checkbox" id="auto-sync" ${S.settings.auto_refresh === true ? "checked" : ""}> Sync automatically when I open Spend Map (at most every 30 minutes)</label>
@@ -333,6 +350,8 @@ Date: [Current Date]
     System Settings, Privacy and Security, Full Disk Access, add the app that runs the server (Terminal, or Python). Then tick the box above. Everything else in Messages stays unread.</p></div>`;
 }
 function bindSetup() {
+  $("#bk-now").onclick = async () => { const r = await post("/api/backup"); toast(r.backup && r.backup.error ? r.backup.error : "Backed up."); load(); };
+  $("#bk-save").onclick = async () => { await post("/api/settings", { offsite_backup_dir: $("#bk-dir").value.trim() }); await post("/api/backup"); toast("Second copy folder saved."); load(); };
   $("#auto-sync").onchange = async (e) => { await post("/api/settings", { auto_refresh: e.target.checked }); load(); };
   $("#sync-setup").onclick = () => syncNow(true);
   $("#msg-on").onchange = async (e) => { await post("/api/settings", { messages_enabled: e.target.checked }); load(); };
