@@ -74,9 +74,9 @@ Re-running is safe: Spend Map ignores messages it has already stored. If a large
 
 The phone can only provide messages it still stores. Check Settings, Messages, Keep Messages.
 
-## Live updates (set up by the author, first real bank text still to be confirmed)
+## Live updates (tested end to end)
 
-Two automations run the same Shortcut the moment a matching text arrives, so nothing needs a tap. They reuse the Shortcut above, whose 14-day window and duplicate checking make a repeat run harmless.
+Tested with two real bank texts (one PNB, one DBS): both appeared on the dashboard about three minutes after the text, mostly iCloud's delay, with no tap. Two automations run the same Shortcut the moment a matching text arrives, so nothing needs a tap. They reuse the Shortcut above, whose 14-day window and duplicate checking make a repeat run harmless.
 
 1. Shortcuts, open the **Library**, tap **Automation**.
 2. Tap the **+** at the bottom. On recent iOS versions this opens an empty shortcut with an action list. Tap the **Automation** chip, then **Message**.
