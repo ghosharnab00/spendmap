@@ -21,7 +21,10 @@ txs = server.computed_transactions()
 chips = ["How much did I spend last month?", "What is my income each month?", "Top 5 merchants in December",
          "How much on food in November?", "What are my balances?", "How much did I save in December?", "Average monthly spending"]
 answers = {q: ask.answer_offline(q, txs, server.STATE["settings"]["categories"]) for q in chips}
-state = {"version": 1, "transactions": txs, "review": [], "settings": server.STATE["settings"],
+demo_settings = dict(server.STATE["settings"])
+demo_settings["inbox_path"] = "~/Library/Mobile Documents/com~apple~CloudDocs/SpendMap/bank-sms.txt"
+demo_settings["monthly_budget"] = 60000
+state = {"version": 1, "transactions": txs, "review": [], "settings": demo_settings,
          "status": {"inbox": "demo", "messages": "off", "last_ingest": None}, "inbox_path": "(demo)",
          "ai": {"claude_key_found": False, "model": "demo"}, "refresh": {"running": False}}
 
@@ -58,7 +61,7 @@ open(os.path.join(out, "shim.js"), "w").write(r'''
     b.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:50;background:#3d5afe;color:#fff;text-align:center;font:600 13px -apple-system,sans-serif;padding:7px";
     b.innerHTML = 'Live demo with made-up data. Nothing here is real. <a style="color:#fff" href="https://github.com/ghosharnab00/spendmap#install-macos-about-two-minutes">Install your own private copy</a>';
     document.body.prepend(b); document.body.style.paddingTop = "34px";
-    const st = document.createElement("style"); st.textContent = "#syncbtn{display:none!important}.side{top:34px!important}"; document.head.appendChild(st);
+    const st = document.createElement("style"); st.textContent = "#syncbtn{display:none!important}@media(min-width:861px){.side{top:34px!important}}"; document.head.appendChild(st);
   });
 })();
 ''')

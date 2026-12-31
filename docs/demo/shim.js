@@ -22,6 +22,6 @@
     b.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:50;background:#3d5afe;color:#fff;text-align:center;font:600 13px -apple-system,sans-serif;padding:7px";
     b.innerHTML = 'Live demo with made-up data. Nothing here is real. <a style="color:#fff" href="https://github.com/ghosharnab00/spendmap#install-macos-about-two-minutes">Install your own private copy</a>';
     document.body.prepend(b); document.body.style.paddingTop = "34px";
-    const st = document.createElement("style"); st.textContent = "#syncbtn{display:none!important}.side{top:34px!important}"; document.head.appendChild(st);
+    const st = document.createElement("style"); st.textContent = "#syncbtn{display:none!important}@media(min-width:861px){.side{top:34px!important}}"; document.head.appendChild(st);
   });
 })();

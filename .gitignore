@@ -2,6 +2,7 @@
 data/
 *.json
 !static/*.json
+!docs/demo/state.json
 auth.json
 *.log
 .DS_Store

@@ -601,7 +601,7 @@ function heroCard(list, m) {
   }
   const tick = [1, 8, 15, 22, n].map((d) => `<text x="${x(d - 1)}" y="${H - 5}" text-anchor="middle">${d}</text>`).join("");
   const dot = `<circle cx="${x(cut - 1)}" cy="${y(spent)}" r="5" fill="var(--accent)" stroke="var(--card)" stroke-width="2.5"/>`;
-  return `<div class="card hero"><div><div class="label">${m === nowYm() ? "Spent so far in " : "Spent in "}${mlabel(m)}</div>${side}</div>
+  return `<div class="card hero"><div><div class="label">${budget ? (spent <= budget ? (m === nowYm() ? "Left to spend in " : "Left unspent in ") : "Over budget in ") : (m === nowYm() ? "Spent so far in " : "Spent in ")}${mlabel(m)}</div>${side}</div>
     <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Spending this month against the pace line">
       <path d="${ideal}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" opacity=".7"/>
       <path d="${path(a, cut)}" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>${dot}${tick}</svg></div>`;
