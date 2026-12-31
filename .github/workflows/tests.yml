@@ -14,4 +14,5 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python3 -I tests/test_sms_parser.py
       - run: python3 -I tests/test_backup.py
+      - run: python3 -I tests/test_inbox_compact.py
       - run: python3 scripts/gen_banks_doc.py && git diff --exit-code docs/banks.md

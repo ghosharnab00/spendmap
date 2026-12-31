@@ -410,6 +410,32 @@ def ensure_inbox():
         pass
 
 
+def compact_inbox(path, min_bytes=512 * 1024):
+    """The Shortcut appends the same recent messages again on every run. Drop exact duplicates so the
+    file stays small (everything is already stored in state.json). Returns (bytes_before, bytes_after)."""
+    st = os.stat(path)
+    if st.st_size < min_bytes or time.time() - st.st_mtime < 10:  # leave a file that is being written alone
+        return st.st_size, st.st_size
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        blob = f.read()
+    if "#SMS#" not in blob:
+        return st.st_size, st.st_size
+    seen, keep = set(), []
+    for chunk in blob.split("#SMS#"):
+        c = chunk.strip()
+        if c and c not in seen:
+            seen.add(c)
+            keep.append(c)
+    new = "".join("#SMS#\n" + c + "\n" for c in keep)
+    if len(new.encode("utf-8")) >= st.st_size:
+        return st.st_size, st.st_size
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(new)
+    os.replace(tmp, path)
+    return st.st_size, os.stat(path).st_size
+
+
 def watch_inbox():
     ensure_inbox()
     while True:
@@ -424,6 +450,11 @@ def watch_inbox():
                         with open(path, "r", encoding="utf-8", errors="replace") as f:
                             blob = f.read()
                         ingest_blob(blob, "inbox")
+                        try:
+                            compact_inbox(path)
+                            st = os.stat(path)
+                        except Exception:
+                            pass
                     with LOCK:
                         STATE["meta"]["inbox_mtime"] = st.st_mtime
                         STATE["meta"]["inbox_size"] = st.st_size
