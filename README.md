@@ -81,6 +81,17 @@ Then connect your iPhone: **[add the ready-made Shortcut](https://www.icloud.com
 
 Try it first without a phone: open the **Setup** tab and paste a few SMS, or run `python3 tests/make_demo_sms.py` to generate fake messages to paste.
 
+## On your iPhone, away from home
+
+The dashboard runs on your Mac, so your phone reaches it through [Tailscale](https://tailscale.com) (free for personal use). Nothing goes through a public server.
+
+1. Install Tailscale on the Mac and on the iPhone and sign in with the same account.
+2. Set a dashboard password: `python3 server.py --set-password`, then restart Spend Map. **Spend Map refuses remote visits until a password exists.**
+3. In Terminal, run `tailscale serve --bg 8765` (if the command is not found, use `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg 8765`). Tailscale may ask you to turn on HTTPS for your network; follow the link it prints.
+4. On the iPhone, open the `https://<your-mac>.<your-network>.ts.net` address that step 3 prints, log in as `spendmap`, then Share, **Add to Home Screen**.
+
+The Mac must be awake and online. Spend Map only accepts your own Tailscale name and `localhost`, and nothing else.
+
 ## Your data stays safe
 
 Your transactions live in one file on your Mac. Spend Map protects it in layers:

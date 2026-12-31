@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Backups: a second copy outside the data folder (iCloud Drive by default), automatic recovery when the main file is damaged or missing, a backup card in Setup, and tests for all of it.
+- Phone access through Tailscale: the server accepts your own Tailscale name, and refuses remote visits until a dashboard password is set.
 - Docs: live automations (run the Shortcut when a text containing debited or credited arrives), with the exact steps for current iOS.
 - The inbox file is tidied automatically: the Shortcut re-adds recent messages on every run, so exact duplicates are dropped once it passes 512 KB.
 - Fix: the live demo shipped without its data file and its nav bar covered the page on narrow screens.

@@ -527,6 +527,37 @@ def watch_messages():
 
 # ------------------------------------------------------------------ HTTP
 ALLOWED_HOSTS = set()
+_TS = {"at": 0.0, "host": ""}
+
+
+def tailscale_host():
+    """This Mac's name on your Tailscale network (like my-mac.tail1234.ts.net), or "". Cached for 30 s."""
+    if time.time() - _TS["at"] < 30:
+        return _TS["host"]
+    _TS["at"] = time.time()
+    _TS["host"] = ""
+    for exe in ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):
+        try:
+            out = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=5).stdout
+            name = (json.loads(out).get("Self") or {}).get("DNSName", "").rstrip(".").lower()
+            if name.endswith(".ts.net"):
+                _TS["host"] = name
+                break
+        except Exception:
+            continue
+    return _TS["host"]
+
+
+def host_kind(host, local=None, ts=None):
+    """'local' for this computer, 'remote' for your own Tailscale name, else None (refuse)."""
+    local = ALLOWED_HOSTS if local is None else local
+    host = (host or "").lower()
+    if host in local:
+        return "local"
+    ts = tailscale_host() if ts is None else ts
+    if ts and host.split(":")[0] == ts:
+        return "remote"
+    return None
 AUTH_OK = set()   # Authorization headers already verified (avoids re-hashing on every poll)
 
 
@@ -572,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _host_ok(self):
-        return (self.headers.get("Host") or "") in ALLOWED_HOSTS
+        return host_kind(self.headers.get("Host")) is not None
 
     def _json(self, obj, code=200):
         body = json.dumps(obj).encode()
@@ -590,6 +621,15 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(n).decode("utf-8", "replace") if n else ""
 
     def _need_login(self):
+        if host_kind(self.headers.get("Host")) == "remote" and not auth_enabled():
+            body = (b"Remote access is off until you set a password. On the Mac, run: python3 server.py --set-password "
+                    b"(then restart Spend Map).")
+            self.send_response(403)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
         if auth_enabled() and not check_auth(self.headers.get("Authorization")):
             body = b"Login required"
             self.send_response(401)
