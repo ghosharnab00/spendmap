@@ -30,6 +30,7 @@ Banks in India do not offer a personal API. The Account Aggregator system needs 
 | `server.py` | HTTP server on 127.0.0.1, state storage, file watcher, categorisation rules, self-transfer pairing, backups, optional login |
 | `banks.py` | Registry of supported banks: sender ids, name patterns, made-up sample messages. Adding a bank is one entry. Tests check every sample |
 | `sms_parser.py` | Turns an SMS into a transaction: amount, direction, balance, account ending, date, merchant. Drops OTP and promotional texts. Unreadable bank texts go to a review queue |
+| `email_parser.py` | Optional second source for bank alert emails (currently DBS outgoing transfers). Deduplicates against SMS copies and lets a late SMS replace an email row |
 | `ask.py` | Answers questions. Offline rule-based engine by default. Optional Claude mode that sends a summary to the Anthropic API |
 | `static/` | Single-page dashboard (plain JavaScript, no build step) |
 | `clean_inbox.py` | Strips non-bank blocks from the inbox file if it ever needs it |
@@ -88,5 +89,6 @@ A transaction's `cat` is only set when you change it by hand. Everything else is
 ## Extending
 
 - New bank or SMS wording: add a synthetic example to `tests/test_sms_parser.py`, then adjust `sms_parser.py`.
+- Email alert backup (for small payments when SMS is skipped): see [docs/email-backup.md](email-backup.md).
 - New categories or rules: the Rules tab, or `DEFAULT_RULES` in `server.py`.
 - New questions: add a branch to `ask.answer_offline`, or use Claude mode.

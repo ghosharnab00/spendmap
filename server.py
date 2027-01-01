@@ -22,6 +22,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
+import email_parser
 import sms_parser
 import ask
 
@@ -377,12 +378,17 @@ def run_refresh():
 # ---------------------------------------------------------------- ingest
 def ingest_blob(blob, source):
     txs, reviews, skipped = sms_parser.parse_blob(blob)
-    added = dup = 0
+    added = dup = replaced = 0
     with LOCK:
         for t in txs:
             if t["id"] in STATE["transactions"]:
                 dup += 1
                 continue
+            # the same payment may already be here from the bank's email: keep the SMS (it has more detail)
+            twin = email_parser.find_twin(STATE["transactions"], t, only_source="email")
+            if twin:
+                del STATE["transactions"][twin["id"]]
+                replaced += 1
             t["source"] = source
             t["ingested"] = now_iso()
             STATE["transactions"][t["id"]] = t
@@ -396,7 +402,35 @@ def ingest_blob(blob, source):
         if added or new_review:
             WATCH_STATUS["last_ingest"] = now_iso()
             bump()
-    return {"added": added, "duplicates": dup, "review": new_review, "skipped": skipped}
+    out = {"added": added, "duplicates": dup, "review": new_review, "skipped": skipped}
+    if replaced:
+        out["replaced_email"] = replaced
+    return out
+
+
+def ingest_emails(emails):
+    """Add bank alert emails when no SMS has already covered the same payment."""
+    added = dup = matched = skipped = 0
+    items = emails if isinstance(emails, list) else []
+    with LOCK:
+        for em in items[:100]:
+            t = email_parser.parse_email(em)
+            if not t:
+                skipped += 1
+                continue
+            if t["id"] in STATE["transactions"]:
+                dup += 1
+                continue
+            if email_parser.find_twin(STATE["transactions"], t):
+                matched += 1
+                continue
+            t["ingested"] = now_iso()
+            STATE["transactions"][t["id"]] = t
+            added += 1
+        if added:
+            WATCH_STATUS["last_ingest"] = now_iso()
+            bump()
+    return {"added": added, "duplicates": dup, "matched_sms": matched, "skipped": skipped}
 
 
 def ensure_inbox():
@@ -717,6 +751,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ingest":
                 return self._json(ingest_blob(payload.get("text", ""), payload.get("source", "paste")))
 
+            if path == "/api/ingest-email":
+                return self._json(ingest_emails(payload.get("emails")))
+
             if path == "/api/backup":
                 save_state()
                 return self._json({"ok": True, "backup": dict(BACKUP_STATUS)})
@@ -742,12 +779,14 @@ class Handler(BaseHTTPRequestHandler):
                                        "mode": "offline", "warning": str(e)})
 
             if path == "/api/reparse":
-                # re-read every stored message with the current parser (keeps manual categories)
+                # re-read every stored SMS with the current parser (keeps manual categories and email rows)
                 changed = 0
                 for tid in [k for k, v in STATE["transactions"].items()
-                            if v.get("source") != "manual" and sms_parser.is_future_notice(v.get("raw", ""))]:
+                            if v.get("source") not in ("manual", "email") and sms_parser.is_future_notice(v.get("raw", ""))]:
                     del STATE["transactions"][tid]; changed += 1
                 for t in STATE["transactions"].values():
+                    if t.get("source") in ("manual", "email"):
+                        continue
                     k, p2 = sms_parser.parse_sms(t.get("raw", ""), None, t.get("received"))
                     if k != "tx":
                         continue

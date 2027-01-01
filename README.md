@@ -122,9 +122,9 @@ If the Shortcut has synced to your Mac through iCloud, Spend Map can run it ther
 
 See [docs/banks.md](docs/banks.md). Adding a bank takes about ten minutes: one entry in `banks.py`, two made-up sample messages, and the tests do the rest. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Architecture and roadmap
+## Architecture, email backup and roadmap
 
-[docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
+[docs/architecture.md](docs/architecture.md), [docs/email-backup.md](docs/email-backup.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## Where your data lives, and backups
 
@@ -174,7 +174,7 @@ Never commit real messages. Keep test data synthetic.
 
 ## Known limits
 
-- It reads only what the banks text you. Banks do not text every transaction, so totals can be incomplete.
+- It reads only what the banks text you. Banks do not text every transaction, so totals can be incomplete. From 1 Jan 2027, RBI rules make SMS optional for payments of Rs 500 or less; see [docs/email-backup.md](docs/email-backup.md) for using bank alert emails as an optional second source.
 - Credit card swipes appear only if the card issuer's SMS are included. The bank's card bill payment shows as "Card Bill".
 - Many UPI debits have no merchant in the SMS, so they show as "Unknown" until you categorise them.
 - The iPhone Shortcut route needs iCloud sync, which can lag by a few minutes.

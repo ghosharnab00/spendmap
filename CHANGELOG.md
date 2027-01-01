@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Optional email backup (`email_parser.py`, `POST /api/ingest-email`) with SMS-first deduplication (a late SMS replaces an email row) and docs on the 1 Jan 2027 RBI small-payment SMS change. Currently recognises DBS outgoing transfer alert emails.
 - Backups: a second copy outside the data folder (iCloud Drive by default), automatic recovery when the main file is damaged or missing, a backup card in Setup, and tests for all of it.
 - Phone access through Tailscale: the server accepts your own Tailscale name, and refuses remote visits until a dashboard password is set.
 - Docs: live automations (run the Shortcut when a text containing debited or credited arrives), with the exact steps for current iOS.
