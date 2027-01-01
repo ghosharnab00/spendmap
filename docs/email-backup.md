@@ -1,6 +1,6 @@
 # Email backup (optional second source)
 
-From 1 January 2027, RBI rules make SMS alerts optional for payments of Rs 500 or less. Banks choose whether to keep sending SMS for small amounts. Email alerts are expected to continue wherever an email address is on file.
+From 1 January 2027, RBI rules no longer require banks to send an SMS for payments of Rs 500 or less. Instant SMS stays mandatory above Rs 500. For smaller payments each bank chooses its own policy and may not charge for it. Reports differ on whether email alerts are required for small payments, so check with your bank. Many banks are expected to keep sending them where an email address is on file.
 
 Spend Map stays local-first and SMS-first. On top of SMS, it now includes an optional email parser (`email_parser.py`) and endpoint (`POST /api/ingest-email`) so bank alert emails can fill in missing payments without creating duplicates.
 

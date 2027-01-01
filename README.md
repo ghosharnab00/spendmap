@@ -174,7 +174,7 @@ Never commit real messages. Keep test data synthetic.
 
 ## Known limits
 
-- It reads only what the banks text you. Banks do not text every transaction, so totals can be incomplete. From 1 Jan 2027, RBI rules make SMS optional for payments of Rs 500 or less; see [docs/email-backup.md](docs/email-backup.md) for using bank alert emails as an optional second source.
+- It reads only what the banks text you. Banks do not text every transaction, so totals can be incomplete. From 1 Jan 2027, banks no longer have to send an SMS for payments of Rs 500 or less; see [docs/email-backup.md](docs/email-backup.md) for using bank alert emails as an optional second source.
 - Credit card swipes appear only if the card issuer's SMS are included. The bank's card bill payment shows as "Card Bill".
 - Many UPI debits have no merchant in the SMS, so they show as "Unknown" until you categorise them.
 - The iPhone Shortcut route needs iCloud sync, which can lag by a few minutes.
